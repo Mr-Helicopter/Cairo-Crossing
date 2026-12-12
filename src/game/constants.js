@@ -19,6 +19,7 @@ export const CAMERA_MIN_HALF_H = 5.6;
 export const PLAYER_HALF_WIDTH = 0.3;
 export const VEHICLE_HALF_LENGTHS = {
   microbus: 1.02,
+  car: 0.78,
   tuktuk: 0.55,
   motorbike: 0.45,
 };
@@ -71,14 +72,20 @@ export const COLORS = {
   // Vehicles
   microbusBody: 0xf4f1ea,
   microbusStripe: 0x1f8a9c,
+  microbusStripes: [0x1f8a9c, 0xc85a32, 0x2e7d5b, 0x3b5998, 0xb83227],
+  carBodies: [0xc83e37, 0x2f6ea8, 0xe2a832, 0x3f8f6b, 0xe8e2d5, 0x7b4f7a, 0x4b5563],
+  carTaillight: 0xb82222,
   brakeOff: 0x5c1111,
   brakeOn: 0xff2222,
   headlight: 0xfff0a8,
   wheel: 0x1e1f22,
   tuktukBody: 0x1f1f24,
   tuktukCanopy: 0xf2b705,
+  tuktukCanopies: [0xf2b705, 0xe05a33, 0x2c9c8c, 0x4a7cc7],
   bikeFrame: 0xb83227,
+  bikeFrames: [0xb83227, 0x2c6eb5, 0x2d8a5e, 0xd9822b],
   bikeRider: 0x3b6e8c,
+  bikeRiders: [0x3b6e8c, 0x7a4b3a, 0x4f6d4a, 0x5c4b7a],
 
   // Microbus conductor
   conductorShirt: 0x2b59c3,

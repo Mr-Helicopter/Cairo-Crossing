@@ -170,7 +170,10 @@ export class LaneManager {
     const startX = -LANE_VISUAL_HALF_WIDTH - 2 + spec.phaseOffset;
     for (let i = 0; i < spec.count; i += 1) {
       const x = startX + i * spec.spacing;
-      const mesh = createVehicleMesh(spec.vehicleType);
+      const mesh = createVehicleMesh(
+        spec.vehicleType,
+        Math.abs(row * 7 + i * 3)
+      );
       mesh.position.set(x, -0.11, 0);
       mesh.rotation.y = spec.direction > 0 ? 0 : Math.PI;
       group.add(mesh);
@@ -186,6 +189,13 @@ export class LaneManager {
         phase: i * 1.9 + row * 0.7,
         zOffset: 0,
         yawOffset: 0,
+        laneOffset: 0,
+        laneChangeFrom: 0,
+        laneChangeTo: 0,
+        laneChangeProgress: 1,
+        laneChangeDuration: 0.45,
+        nextLaneChangeCooldown: 1.0 + ((i * 1.3 + Math.abs(row) * 0.7) % 2.2),
+        laneChangeDirPref: (i + Math.abs(row)) % 2 === 0 ? 1 : -1,
         braking: false,
         mesh,
         setBraking: mesh.userData.setBraking ?? null,
@@ -222,11 +232,32 @@ export class LaneManager {
   }
 
   update(dt, elapsed) {
-    for (const entry of this.activeLanes.values()) {
+    for (const [row, entry] of this.activeLanes.entries()) {
       if (entry.spec.type === 'road') {
-        updateRoadVehicles(entry.vehicles, entry.spec, dt, elapsed);
+        updateRoadVehicles(entry.vehicles, entry.spec, dt, elapsed, {
+          row,
+          getAdjacentRoadLane: (targetRow) => {
+            const adj = this.activeLanes.get(targetRow);
+            return adj && adj.spec.type === 'road' ? adj : null;
+          },
+        });
       }
     }
+  }
+
+  getVehiclesAtRow(row) {
+    const result = [];
+    for (let r = row - 1; r <= row + 1; r += 1) {
+      const entry = this.activeLanes.get(r);
+      if (!entry || entry.spec.type !== 'road') continue;
+      for (const v of entry.vehicles) {
+        const effectiveRow = r - (v.zOffset ?? 0);
+        if (Math.abs(effectiveRow - row) < 0.48) {
+          result.push(v);
+        }
+      }
+    }
+    return result;
   }
 
   isBlocked(col, row) {

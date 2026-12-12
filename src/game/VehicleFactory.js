@@ -11,7 +11,7 @@ function box(w, h, d, color) {
   return mesh;
 }
 
-export function createMicrobusMesh() {
+export function createMicrobusMesh(variant = 0) {
   const group = new THREE.Group();
 
   // Main white body
@@ -19,8 +19,10 @@ export function createMicrobusMesh() {
   body.position.set(0, 0.5, 0);
   group.add(body);
 
-  // Teal Cairo stripe
-  const stripe = box(2.06, 0.14, 0.8, COLORS.microbusStripe);
+  // Cairo stripe
+  const stripeColor =
+    COLORS.microbusStripes[Math.abs(variant) % COLORS.microbusStripes.length];
+  const stripe = box(2.06, 0.14, 0.8, stripeColor);
   stripe.position.set(0, 0.44, 0);
   group.add(stripe);
 
@@ -83,20 +85,73 @@ export function createMicrobusMesh() {
   return group;
 }
 
-export function createTuktukMesh() {
+export function createCarMesh(variant = 0) {
   const group = new THREE.Group();
+  const bodyColor =
+    COLORS.carBodies[Math.abs(variant) % COLORS.carBodies.length];
+
+  // Lower body
+  const lower = box(1.56, 0.36, 0.74, bodyColor);
+  lower.position.set(0, 0.3, 0);
+  group.add(lower);
+
+  // Cabin
+  const cabin = box(0.86, 0.28, 0.66, bodyColor);
+  cabin.position.set(-0.08, 0.6, 0);
+  group.add(cabin);
+
+  // Front/rear windshields & side windows (roof stays bodyColor)
+  const frontRearGlass = box(0.9, 0.18, 0.56, COLORS.windowDark);
+  frontRearGlass.position.set(-0.08, 0.59, 0);
+  group.add(frontRearGlass);
+
+  const sideGlass = box(0.68, 0.18, 0.68, COLORS.windowDark);
+  sideGlass.position.set(-0.08, 0.59, 0);
+  group.add(sideGlass);
+
+  // Wheels
+  const wheelCoords = [
+    [-0.48, 0.13, 0.36],
+    [0.48, 0.13, 0.36],
+    [-0.48, 0.13, -0.36],
+    [0.48, 0.13, -0.36],
+  ];
+  for (const [x, y, z] of wheelCoords) {
+    const w = box(0.26, 0.26, 0.1, COLORS.wheel);
+    w.position.set(x, y, z);
+    group.add(w);
+  }
+
+  // Headlights (+X front) & taillights (-X rear)
+  for (const z of [-0.22, 0.22]) {
+    const hl = box(0.06, 0.1, 0.14, COLORS.headlight);
+    hl.position.set(0.79, 0.3, z);
+    group.add(hl);
+
+    const tl = box(0.06, 0.1, 0.14, COLORS.carTaillight);
+    tl.position.set(-0.79, 0.3, z);
+    group.add(tl);
+  }
+
+  return group;
+}
+
+export function createTuktukMesh(variant = 0) {
+  const group = new THREE.Group();
+  const canopyColor =
+    COLORS.tuktukCanopies[Math.abs(variant) % COLORS.tuktukCanopies.length];
 
   // Chassis
   const base = box(1.06, 0.32, 0.66, COLORS.tuktukBody);
   base.position.set(0, 0.26, 0);
   group.add(base);
 
-  // Yellow canopy & front shield
-  const canopy = box(0.86, 0.42, 0.62, COLORS.tuktukCanopy);
+  // Canopy & front shield
+  const canopy = box(0.86, 0.42, 0.62, canopyColor);
   canopy.position.set(-0.08, 0.63, 0);
   group.add(canopy);
 
-  const frontShield = box(0.24, 0.45, 0.56, COLORS.tuktukCanopy);
+  const frontShield = box(0.24, 0.45, 0.56, canopyColor);
   frontShield.position.set(0.4, 0.52, 0);
   group.add(frontShield);
 
@@ -122,10 +177,14 @@ export function createTuktukMesh() {
   return group;
 }
 
-export function createMotorbikeMesh() {
+export function createMotorbikeMesh(variant = 0) {
   const group = new THREE.Group();
+  const frameColor =
+    COLORS.bikeFrames[Math.abs(variant) % COLORS.bikeFrames.length];
+  const riderColor =
+    COLORS.bikeRiders[Math.abs(variant) % COLORS.bikeRiders.length];
 
-  const frame = box(0.76, 0.24, 0.22, COLORS.bikeFrame);
+  const frame = box(0.76, 0.24, 0.22, frameColor);
   frame.position.set(0, 0.28, 0);
   group.add(frame);
 
@@ -144,7 +203,7 @@ export function createMotorbikeMesh() {
   group.add(hl);
 
   // Rider
-  const torso = box(0.28, 0.36, 0.28, COLORS.bikeRider);
+  const torso = box(0.28, 0.36, 0.28, riderColor);
   torso.position.set(-0.04, 0.56, 0);
   torso.rotation.z = -0.22;
   group.add(torso);
@@ -156,16 +215,18 @@ export function createMotorbikeMesh() {
   return group;
 }
 
-export function createVehicleMesh(type) {
+export function createVehicleMesh(type, variant = 0) {
   switch (type) {
     case 'microbus':
-      return createMicrobusMesh();
+      return createMicrobusMesh(variant);
+    case 'car':
+      return createCarMesh(variant);
     case 'tuktuk':
-      return createTuktukMesh();
+      return createTuktukMesh(variant);
     case 'motorbike':
-      return createMotorbikeMesh();
+      return createMotorbikeMesh(variant);
     default:
-      return createTuktukMesh();
+      return createTuktukMesh(variant);
   }
 }
 

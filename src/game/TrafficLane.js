@@ -29,7 +29,72 @@ function forwardDistance(fromX, toX, direction) {
   return d;
 }
 
-export function updateRoadVehicles(vehicles, laneSpec, dt, elapsed) {
+function updateTuktukLaneChange(v, direction, dt, context) {
+  v.laneOffset ??= 0;
+  v.laneChangeFrom ??= v.laneOffset;
+  v.laneChangeTo ??= v.laneOffset;
+  v.laneChangeProgress ??= 1;
+  v.laneChangeDuration ??= 0.45;
+  v.nextLaneChangeCooldown ??= 1.2;
+  v.laneChangeDirPref ??= 1;
+
+  if (v.laneChangeProgress < 1) {
+    v.laneChangeProgress = Math.min(1, v.laneChangeProgress + dt / v.laneChangeDuration);
+    const ease = 0.5 - 0.5 * Math.cos(v.laneChangeProgress * Math.PI);
+    const prevZ = v.zOffset ?? -v.laneChangeFrom;
+    const currentOffset = v.laneChangeFrom + (v.laneChangeTo - v.laneChangeFrom) * ease;
+    v.zOffset = -currentOffset;
+
+    const vz = dt > 0 ? (v.zOffset - prevZ) / dt : 0;
+    v.yawOffset = Math.max(
+      -0.45,
+      Math.min(0.45, -direction * Math.atan2(vz, Math.max(1, v.currentSpeed)))
+    );
+
+    if (v.laneChangeProgress >= 1) {
+      v.laneOffset = v.laneChangeTo;
+      v.zOffset = v.laneOffset === 0 ? 0 : -v.laneOffset;
+      v.yawOffset = 0;
+      v.nextLaneChangeCooldown = 1.4 + ((v.phase ?? 0) % 2.0);
+    }
+    return;
+  }
+
+  v.zOffset = v.laneOffset === 0 ? 0 : -v.laneOffset;
+  v.yawOffset = 0;
+
+  if (!context || typeof context.getAdjacentRoadLane !== 'function') return;
+
+  v.nextLaneChangeCooldown -= dt;
+  if (v.nextLaneChangeCooldown > 0 || Math.abs(v.x) >= 12) return;
+
+  const candidates =
+    v.laneOffset !== 0 ? [0] : [v.laneChangeDirPref, -v.laneChangeDirPref];
+
+  for (const offset of candidates) {
+    const targetRow = context.row + offset;
+    const targetLane = context.getAdjacentRoadLane(targetRow);
+    if (!targetLane) continue;
+
+    const blocked = targetLane.vehicles.some((other) => {
+      if (other === v) return false;
+      return Math.abs(other.x - v.x) < 2.4;
+    });
+    if (blocked) continue;
+
+    v.laneChangeFrom = v.laneOffset;
+    v.laneChangeTo = offset;
+    v.laneChangeProgress = 0;
+    if (v.laneOffset === 0) {
+      v.laneChangeDirPref *= -1;
+    }
+    return;
+  }
+
+  v.nextLaneChangeCooldown = 0.5;
+}
+
+export function updateRoadVehicles(vehicles, laneSpec, dt, elapsed, context = null) {
   const { direction, speed } = laneSpec;
 
   for (let i = 0; i < vehicles.length; i += 1) {
@@ -88,8 +153,7 @@ export function updateRoadVehicles(vehicles, laneSpec, dt, elapsed) {
     }
 
     if (v.type === 'tuktuk') {
-      v.zOffset = Math.sin(elapsed * v.zigzagFreq + v.phase) * 0.16;
-      v.yawOffset = Math.cos(elapsed * v.zigzagFreq + v.phase) * 0.12 * direction;
+      updateTuktukLaneChange(v, direction, dt, context);
     } else {
       v.zOffset = 0;
       v.yawOffset = 0;

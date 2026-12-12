@@ -9,7 +9,7 @@ import { InputManager } from './InputManager.js';
 import { LaneManager } from './LaneManager.js';
 import { Player } from './Player.js';
 import { checkVehicleCollision } from './TrafficLane.js';
-import { createConductorMesh } from './VehicleFactory.js';
+import { createConductorMesh, createMicrobusMesh } from './VehicleFactory.js';
 
 export class Game {
   constructor({
@@ -60,6 +60,7 @@ export class Game {
     this.hasMoved = false;
     this.idleTime = 0;
     this.conductor = null;
+    this.conductorBus = null;
     this.conductorPhase = null;
 
     this._lastTime = performance.now();
@@ -157,44 +158,95 @@ export class Game {
       this.idleWarnEl.classList.add('hidden');
     }
 
-    const fromSide = this.player.mesh.position.x >= 0 ? 1 : -1;
-    this.conductor = createConductorMesh();
-    this.conductor.position.set(
-      fromSide * 9.5,
-      0,
-      this.player.mesh.position.z
-    );
-    this.conductor.rotation.y = fromSide > 0 ? Math.PI / 2 : -Math.PI / 2;
-    this.scene.add(this.conductor);
+    const playerX = this.player.mesh.position.x;
+    const playerZ = this.player.mesh.position.z;
+    const driveDir = playerX >= 0 ? -1 : 1;
+    const busZ = playerZ - 1.05;
+    const busLane = this.laneManager.getLane(Math.round(-busZ));
+    const busY = busLane?.spec.type === 'road' ? -0.11 : 0;
 
+    this.conductorBus = createMicrobusMesh();
+    this.conductorBus.position.set(playerX - driveDir * 12, busY, busZ);
+    this.conductorBus.rotation.y = driveDir > 0 ? 0 : Math.PI;
+    this.scene.add(this.conductorBus);
+
+    this.conductor = null;
     this.conductorPhase = {
-      stage: 'approach',
-      dir: fromSide,
+      stage: 'bus_arrive',
+      driveDir,
+      stopX: playerX,
+      busZ,
+      busY,
+      playerZ,
+      busSpeed: 14,
+      stageTime: 0,
     };
   }
 
   _updateConductorGrab(dt) {
-    if (!this.conductor || !this.conductorPhase) return;
+    if (!this.conductorBus || !this.conductorPhase) return;
 
-    if (this.conductorPhase.stage === 'approach') {
-      const targetX = this.player.mesh.position.x + this.conductorPhase.dir * 0.45;
-      const step = -this.conductorPhase.dir * 13 * dt;
-      this.conductor.position.x += step;
+    const p = this.conductorPhase;
+    p.stageTime += dt;
 
-      if (
-        (this.conductorPhase.dir > 0 && this.conductor.position.x <= targetX) ||
-        (this.conductorPhase.dir < 0 && this.conductor.position.x >= targetX)
-      ) {
-        this.conductor.position.x = targetX;
-        this.conductorPhase.stage = 'drag';
-        this.conductor.rotation.y = this.conductorPhase.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+    if (p.stage === 'bus_arrive') {
+      const dist = (p.stopX - this.conductorBus.position.x) * p.driveDir;
+      let speed = p.busSpeed;
+      if (dist < 3.5) {
+        this.conductorBus.userData.setBraking?.(true);
+        speed = Math.max(2.5, (dist / 3.5) * 14);
       }
-    } else if (this.conductorPhase.stage === 'drag') {
-      const dragSpeed = this.conductorPhase.dir * 11 * dt;
-      this.conductor.position.x += dragSpeed;
-      this.player.mesh.position.x += dragSpeed;
 
-      if (Math.abs(this.player.mesh.position.x) > 10.5) {
+      this.conductorBus.position.x += p.driveDir * speed * dt;
+      const remaining = (p.stopX - this.conductorBus.position.x) * p.driveDir;
+
+      if (remaining <= 0.08) {
+        this.conductorBus.position.x = p.stopX;
+        this.conductorBus.userData.setBraking?.(true);
+
+        this.conductor = createConductorMesh();
+        this.conductor.position.set(p.stopX, p.busY, p.busZ + 0.35);
+        this.conductor.rotation.y = 0;
+        this.scene.add(this.conductor);
+
+        p.stage = 'conductor_exit';
+        p.stageTime = 0;
+      }
+    } else if (p.stage === 'conductor_exit') {
+      if (!this.conductor) return;
+      const targetZ = p.playerZ - 0.38;
+      this.conductor.position.z += 4.5 * dt;
+      this.conductor.position.y =
+        p.busY + Math.abs(Math.sin(p.stageTime * 14)) * 0.1;
+
+      if (this.conductor.position.z >= targetZ) {
+        this.conductor.position.z = targetZ;
+        this.conductor.position.y = 0;
+        p.stage = 'conductor_board';
+        p.stageTime = 0;
+      }
+    } else if (p.stage === 'conductor_board') {
+      if (!this.conductor) return;
+      const doorZ = p.busZ + 0.28;
+      this.conductor.position.z -= 4.2 * dt;
+      const bob = Math.abs(Math.sin(p.stageTime * 14)) * 0.08;
+      this.conductor.position.y = p.busY + bob;
+      this.player.mesh.position.z = this.conductor.position.z + 0.36;
+      this.player.mesh.position.y = bob;
+
+      if (this.conductor.position.z <= doorZ) {
+        this.conductor.visible = false;
+        this.player.mesh.visible = false;
+        this.conductorBus.userData.setBraking?.(false);
+        p.busSpeed = 2.0;
+        p.stage = 'bus_depart';
+        p.stageTime = 0;
+      }
+    } else if (p.stage === 'bus_depart') {
+      p.busSpeed = Math.min(16, p.busSpeed + 22 * dt);
+      this.conductorBus.position.x += p.driveDir * p.busSpeed * dt;
+
+      if (Math.abs(this.conductorBus.position.x - p.stopX) > 11.5) {
         this._triggerGameOver('Grabbed by a microbus conductor!');
       }
     }
@@ -204,8 +256,12 @@ export class Game {
     if (this.conductor) {
       this.scene.remove(this.conductor);
       this.conductor = null;
-      this.conductorPhase = null;
     }
+    if (this.conductorBus) {
+      this.scene.remove(this.conductorBus);
+      this.conductorBus = null;
+    }
+    this.conductorPhase = null;
     if (this.gameOverEl) {
       this.gameOverEl.classList.add('hidden');
     }
@@ -267,12 +323,13 @@ export class Game {
       if (lane && lane.spec.type === 'road') {
         const hit = checkVehicleCollision(
           this.player.mesh.position.x,
-          lane.vehicles
+          this.laneManager.getVehiclesAtRow(currentRow)
         );
         if (hit) {
           this.player.squish();
           const labels = {
             microbus: 'Hit by a Cairo microbus!',
+            car: 'Hit by a Cairo car!',
             tuktuk: 'Clipped by a zigzagging tuk-tuk!',
             motorbike: 'Struck by a speeding motorbike!',
           };

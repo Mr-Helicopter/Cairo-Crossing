@@ -35,10 +35,12 @@ export function createGeneratorState() {
 function pickVehicleType(row, rng) {
   const r = rng();
   if (row < 6) {
-    return r < 0.6 ? 'microbus' : 'tuktuk';
+    if (r < 0.4) return 'car';
+    return r < 0.75 ? 'microbus' : 'tuktuk';
   }
-  if (r < 0.44) return 'microbus';
-  if (r < 0.78) return 'tuktuk';
+  if (r < 0.35) return 'car';
+  if (r < 0.63) return 'microbus';
+  if (r < 0.83) return 'tuktuk';
   return 'motorbike';
 }
 
@@ -48,6 +50,9 @@ function computeRoadTraffic(vehicleType, difficulty, rng) {
   if (vehicleType === 'microbus') {
     speed = 2.5 + difficulty * 1.8 + rng() * 0.4;
     minGap = 4.2 - difficulty * 0.6;
+  } else if (vehicleType === 'car') {
+    speed = 3.4 + difficulty * 2.3 + rng() * 0.6;
+    minGap = 4.0 - difficulty * 0.5;
   } else if (vehicleType === 'tuktuk') {
     speed = 3.3 + difficulty * 2.1 + rng() * 0.5;
     minGap = 3.8 - difficulty * 0.4;

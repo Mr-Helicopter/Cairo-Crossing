@@ -190,6 +190,7 @@ export class Player {
     this.isHopping = false;
     this.hopElapsed = 0;
     this.facingYaw = 0;
+    this.mesh.visible = true;
     this.mesh.position.set(0, 0, 0);
     this.startPos.set(0, 0, 0);
     this.targetPos.set(0, 0, 0);
