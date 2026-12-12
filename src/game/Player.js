@@ -11,7 +11,7 @@ import {
 
 const DIR_YAW = {
   forward: 0,
-  left: Math.PI / 2,    /// yo
+  left: Math.PI / 2,    /// yo gurt
   back: Math.PI,
   right: -Math.PI / 2,
 };
