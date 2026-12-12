@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COLORS } from './constants.js';
+import { COLORS, FELUCCA_HALF_LENGTHS } from './constants.js';
 
 function box(w, h, d, color) {
   const mesh = new THREE.Mesh(
@@ -404,6 +404,129 @@ export function createConductorMesh() {
   arm.position.set(0.3, 0.72, 0);
   arm.rotation.z = -0.45;
   group.add(arm);
+
+  return group;
+}
+
+export function createFeluccaMesh(size = 'medium') {
+  const group = new THREE.Group();
+  const halfLen = FELUCCA_HALF_LENGTHS[size] ?? 1.45;
+  const length = halfLen * 2;
+
+  // Wooden hull & deck trim
+  const hull = box(length, 0.24, 0.78, COLORS.feluccaHull);
+  hull.position.set(0, 0.04, 0);
+  group.add(hull);
+
+  const deck = box(length - 0.16, 0.08, 0.64, COLORS.feluccaTrim);
+  deck.position.set(0, 0.18, 0);
+  group.add(deck);
+
+  // Mast & angled lateen sail
+  const mast = box(0.08, 1.18, 0.08, COLORS.feluccaMast);
+  mast.position.set(0.1, 0.75, 0);
+  group.add(mast);
+
+  const sail = box(length * 0.68, 0.65, 0.07, COLORS.feluccaSail);
+  sail.position.set(-0.08, 0.88, 0);
+  sail.rotation.z = -0.22;
+  group.add(sail);
+
+  return group;
+}
+
+export function createTrainMesh() {
+  const group = new THREE.Group();
+
+  // Lead engine (+3.6)
+  const engineBody = box(3.4, 0.96, 0.86, COLORS.trainBody);
+  engineBody.position.set(3.6, 0.56, 0);
+  group.add(engineBody);
+
+  const engineNose = box(0.56, 0.82, 0.84, COLORS.trainNose);
+  engineNose.position.set(5.2, 0.49, 0);
+  group.add(engineNose);
+
+  const engineStripe = box(3.42, 0.14, 0.88, COLORS.trainStripe);
+  engineStripe.position.set(3.6, 0.44, 0);
+  group.add(engineStripe);
+
+  const engineRoof = box(3.1, 0.1, 0.78, COLORS.trainRoof);
+  engineRoof.position.set(3.55, 1.09, 0);
+  group.add(engineRoof);
+
+  const cabWindow = box(0.12, 0.3, 0.72, COLORS.windowDark);
+  cabWindow.position.set(5.05, 0.74, 0);
+  group.add(cabWindow);
+
+  for (const z of [-0.24, 0.24]) {
+    const hl = box(0.08, 0.14, 0.14, COLORS.headlight);
+    hl.position.set(5.5, 0.34, z);
+    group.add(hl);
+  }
+
+  // Two passenger cars (0, -3.6)
+  for (const x of [0, -3.6]) {
+    const carBody = box(3.3, 0.92, 0.84, COLORS.trainBody);
+    carBody.position.set(x, 0.54, 0);
+    group.add(carBody);
+
+    const carStripe = box(3.32, 0.14, 0.86, COLORS.trainStripe);
+    carStripe.position.set(x, 0.44, 0);
+    group.add(carStripe);
+
+    const carRoof = box(3.18, 0.08, 0.76, COLORS.trainRoof);
+    carRoof.position.set(x, 1.04, 0);
+    group.add(carRoof);
+
+    const win = box(2.5, 0.24, 0.86, COLORS.windowDark);
+    win.position.set(x, 0.72, 0);
+    group.add(win);
+
+    // Coupler
+    const coupler = box(0.36, 0.16, 0.28, COLORS.signalPost);
+    coupler.position.set(x + 1.8, 0.26, 0);
+    group.add(coupler);
+  }
+
+  return group;
+}
+
+export function createRailSignalMesh() {
+  const group = new THREE.Group();
+
+  const post = box(0.12, 1.55, 0.12, COLORS.signalPost);
+  post.position.set(0, 0.775, 0);
+  group.add(post);
+
+  const crossbeam = box(0.64, 0.12, 0.14, COLORS.signalPost);
+  crossbeam.position.set(0, 1.45, 0);
+  group.add(crossbeam);
+
+  const lampGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+  const redOnMat = new THREE.MeshLambertMaterial({
+    color: COLORS.signalRedOn,
+    emissive: 0xcc1111,
+  });
+  const redOffMat = new THREE.MeshLambertMaterial({ color: COLORS.signalRedOff });
+
+  const leftLamp = new THREE.Mesh(lampGeo, redOffMat);
+  leftLamp.position.set(-0.22, 1.45, 0.06);
+  group.add(leftLamp);
+
+  const rightLamp = new THREE.Mesh(lampGeo, redOffMat);
+  rightLamp.position.set(0.22, 1.45, 0.06);
+  group.add(rightLamp);
+
+  group.userData.setWarningLights = (warningOn, blinkState) => {
+    if (!warningOn) {
+      leftLamp.material = redOffMat;
+      rightLamp.material = redOffMat;
+      return;
+    }
+    leftLamp.material = blinkState ? redOnMat : redOffMat;
+    rightLamp.material = blinkState ? redOffMat : redOnMat;
+  };
 
   return group;
 }

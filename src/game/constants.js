@@ -26,6 +26,16 @@ export const VEHICLE_HALF_LENGTHS = {
   motorbike: 0.45,
 };
 
+export const FELUCCA_HALF_LENGTHS = {
+  short: 1.05,
+  medium: 1.45,
+  long: 1.9,
+};
+
+export const TRAIN_HALF_LENGTH = 5.5;
+export const TRAIN_SPEED = 24;
+export const TRAIN_WARNING_SECONDS = 1.6;
+
 export const IDLE_WARN_SECONDS = 5.5;
 export const IDLE_LIMIT_SECONDS = 7.5;
 
@@ -98,4 +108,25 @@ export const COLORS = {
   // Microbus conductor
   conductorShirt: 0x2b59c3,
   conductorPants: 0x2b2118,
+
+  // Nile river & feluccas
+  waterA: 0x1e6f8c,
+  waterB: 0x1a637d,
+  feluccaHull: 0x7c4a27,
+  feluccaTrim: 0xc98d4b,
+  feluccaSail: 0xf7f2e4,
+  feluccaMast: 0x5c361b,
+
+  // Rail tracks, warning signals & trains
+  gravelA: 0x6e675f,
+  gravelB: 0x645e56,
+  railSleeper: 0x4f3a2a,
+  railSteel: 0xb8bec4,
+  signalPost: 0x2f3238,
+  signalRedOn: 0xff2222,
+  signalRedOff: 0x521212,
+  trainBody: 0x1e4d7b,
+  trainStripe: 0xe6a825,
+  trainRoof: 0xcfd6dc,
+  trainNose: 0xb83227,
 };

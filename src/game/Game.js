@@ -4,10 +4,14 @@ import {
   COLORS,
   IDLE_LIMIT_SECONDS,
   IDLE_WARN_SECONDS,
+  PLAYABLE_MAX_COL,
+  PLAYABLE_MIN_COL,
 } from './constants.js';
 import { InputManager } from './InputManager.js';
 import { LaneManager } from './LaneManager.js';
-import { Player } from './Player.js';
+import { Player, getNextGridPos } from './Player.js';
+import { checkTrainCollision } from './RailLane.js';
+import { findSupportingFelucca } from './RiverLane.js';
 import { checkVehicleCollision } from './TrafficLane.js';
 import { createConductorMesh, createMicrobusMesh } from './VehicleFactory.js';
 
@@ -299,8 +303,20 @@ export class Game {
       if (!this.player.isHopping) {
         const nextDir = this.input.dequeue();
         if (nextDir) {
-          const hopped = this.player.tryHop(nextDir, (col, row) =>
-            this.laneManager.isBlocked(col, row)
+          const curLane = this.laneManager.getLane(this.player.row);
+          const nextGrid = getNextGridPos(
+            this.player.col,
+            this.player.row,
+            nextDir
+          );
+          const targetLane = this.laneManager.getLane(nextGrid.row);
+          const hopped = this.player.tryHop(
+            nextDir,
+            (col, row) => this.laneManager.isBlocked(col, row),
+            {
+              fromRiver: curLane?.spec.type === 'river',
+              toRiver: targetLane?.spec.type === 'river',
+            }
           );
           if (hopped) {
             this.hasMoved = true;
@@ -317,7 +333,7 @@ export class Game {
         this.player.maxRow
       );
 
-      // Check road collision at the player's current Z row
+      // Check lane hazards at the player's current Z row
       const currentRow = Math.round(-this.player.mesh.position.z);
       const lane = this.laneManager.getLane(currentRow);
       if (lane && lane.spec.type === 'road') {
@@ -336,6 +352,32 @@ export class Game {
           };
           this._triggerGameOver(labels[hit.type] ?? 'Hit by traffic!');
         }
+      } else if (lane && lane.spec.type === 'rail') {
+        if (checkTrainCollision(this.player.mesh.position.x, lane.rail)) {
+          this.player.squish();
+          this._triggerGameOver('Struck by a Cairo train!');
+        }
+      } else if (lane && lane.spec.type === 'river' && !this.player.isHopping) {
+        const boat = findSupportingFelucca(
+          this.player.mesh.position.x,
+          lane.boats
+        );
+        if (boat) {
+          this.player.carryBy(lane.spec.direction * lane.spec.speed * dt);
+          this.player.mesh.position.y = 0.14;
+          if (
+            this.player.mesh.position.x < PLAYABLE_MIN_COL - 0.65 ||
+            this.player.mesh.position.x > PLAYABLE_MAX_COL + 0.65
+          ) {
+            this.player.drown();
+            this._triggerGameOver('Swept away down the Nile!');
+          }
+        } else {
+          this.player.drown();
+          this._triggerGameOver('Fell into the Nile!');
+        }
+      } else if (!this.player.isHopping && lane?.spec.type !== 'river') {
+        this.player.mesh.position.y = 0;
       }
 
       // Check idle timer once player has started moving

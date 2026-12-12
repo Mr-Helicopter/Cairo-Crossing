@@ -1,7 +1,10 @@
 import {
+  FELUCCA_HALF_LENGTHS,
   LANE_VISUAL_HALF_WIDTH,
   PLAYABLE_MAX_COL,
   PLAYABLE_MIN_COL,
+  TRAIN_SPEED,
+  TRAIN_WARNING_SECONDS,
   VEHICLE_HALF_LENGTHS,
 } from './constants.js';
 
@@ -28,6 +31,7 @@ export function createGeneratorState() {
     remainingInCluster: 0,
     clusterType: 'pavement',
     lastDirection: 1,
+    lastRiverDirection: 1,
     prevOpenCols: allCols,
   };
 }
@@ -98,6 +102,28 @@ function generateBlockedCols(prevOpenCols, rng) {
   return blocked;
 }
 
+function pickBoatSize(row, rng) {
+  const r = rng();
+  if (row < 14) {
+    return r < 0.55 ? 'medium' : 'long';
+  }
+  if (r < 0.3) return 'short';
+  if (r < 0.72) return 'medium';
+  return 'long';
+}
+
+function computeRiverBoats(boatSize, difficulty, rng) {
+  const speed = 1.5 + difficulty * 1.4 + rng() * 0.5;
+  const halfLen = FELUCCA_HALF_LENGTHS[boatSize];
+  const gap = Math.max(2.2, 4.4 - difficulty * 1.2) + rng() * 1.6;
+  const span = LANE_VISUAL_HALF_WIDTH * 2 + 4; // 56
+  const step = halfLen * 2 + gap;
+  const count = Math.max(4, Math.min(9, Math.floor(span / step)));
+  const spacing = span / count;
+
+  return { speed, count, spacing };
+}
+
 export function generateLaneSpec(row, state, rng = Math.random) {
   if (row <= 2) {
     const allOpen = new Set();
@@ -116,9 +142,24 @@ export function generateLaneSpec(row, state, rng = Math.random) {
 
   if (state.remainingInCluster <= 0) {
     if (state.clusterType === 'pavement') {
-      state.clusterType = 'road';
-      const maxRoadLen = row < 10 ? 2 : Math.min(5, 2 + Math.floor(difficulty * 3.5));
-      state.remainingInCluster = 1 + Math.floor(rng() * maxRoadLen);
+      if (row < 6) {
+        state.clusterType = 'road';
+        state.remainingInCluster = 1 + Math.floor(rng() * 2);
+      } else {
+        const r = rng();
+        if (r < 0.48) {
+          state.clusterType = 'road';
+          const maxRoadLen = row < 10 ? 2 : Math.min(5, 2 + Math.floor(difficulty * 3.5));
+          state.remainingInCluster = 1 + Math.floor(rng() * maxRoadLen);
+        } else if (r < 0.78) {
+          state.clusterType = 'river';
+          const maxRiverLen = row < 14 ? 2 : Math.min(4, 2 + Math.floor(difficulty * 2.5));
+          state.remainingInCluster = 1 + Math.floor(rng() * maxRiverLen);
+        } else {
+          state.clusterType = 'rail';
+          state.remainingInCluster = row < 18 ? 1 : (rng() < 0.65 ? 1 : 2);
+        }
+      }
     } else {
       state.clusterType = 'pavement';
       state.remainingInCluster = 1 + Math.floor(rng() * 2);
@@ -154,6 +195,56 @@ export function generateLaneSpec(row, state, rng = Math.random) {
       spacing,
       gap,
       phaseOffset: rng() * spacing,
+    };
+  }
+
+  if (state.clusterType === 'river') {
+    const direction = -state.lastRiverDirection;
+    state.lastRiverDirection = direction;
+    const boatSize = pickBoatSize(row, rng);
+    const { speed, count, spacing } = computeRiverBoats(
+      boatSize,
+      difficulty,
+      rng
+    );
+
+    const openCols = new Set();
+    for (let c = PLAYABLE_MIN_COL; c <= PLAYABLE_MAX_COL; c += 1) {
+      openCols.add(c);
+    }
+    state.prevOpenCols = openCols;
+
+    return {
+      row,
+      type: 'river',
+      boatSize,
+      direction,
+      speed,
+      count,
+      spacing,
+      phaseOffset: rng() * spacing,
+    };
+  }
+
+  if (state.clusterType === 'rail') {
+    const direction = rng() < 0.5 ? 1 : -1;
+    const interval = Math.max(3.6, 7.0 - difficulty * 2.4) + rng() * 2.2;
+    const initialDelay = 1.2 + rng() * interval;
+
+    const openCols = new Set();
+    for (let c = PLAYABLE_MIN_COL; c <= PLAYABLE_MAX_COL; c += 1) {
+      openCols.add(c);
+    }
+    state.prevOpenCols = openCols;
+
+    return {
+      row,
+      type: 'rail',
+      direction,
+      speed: TRAIN_SPEED,
+      interval,
+      initialDelay,
+      warningDuration: TRAIN_WARNING_SECONDS,
     };
   }
 

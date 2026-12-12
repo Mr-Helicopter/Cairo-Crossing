@@ -13,10 +13,15 @@ import {
   generateLaneSpec,
   getDifficulty,
 } from './LaneGenerator.js';
+import { createRailState, updateRailLane } from './RailLane.js';
+import { updateRiverBoats } from './RiverLane.js';
 import { updateRoadVehicles } from './TrafficLane.js';
 import {
+  createFeluccaMesh,
   createObstacleMesh,
+  createRailSignalMesh,
   createRoadsideBuildingMesh,
+  createTrainMesh,
   createVehicleMesh,
 } from './VehicleFactory.js';
 
@@ -48,6 +53,10 @@ export class LaneManager {
     this._curbGeo = new THREE.BoxGeometry(0.24, 0.36, 0.5);
     this._lampPoleGeo = new THREE.BoxGeometry(0.1, 1.85, 0.1);
     this._lampGlowGeo = new THREE.BoxGeometry(0.26, 0.14, 0.18);
+    this._waterGeo = new THREE.BoxGeometry(fullWidth, 0.18, TILE_SIZE);
+    this._gravelGeo = new THREE.BoxGeometry(fullWidth, 0.2, TILE_SIZE);
+    this._sleeperGeo = new THREE.BoxGeometry(0.22, 0.08, 0.72);
+    this._railGeo = new THREE.BoxGeometry(fullWidth, 0.06, 0.08);
 
     this._pavementMatA = new THREE.MeshLambertMaterial({ color: COLORS.pavementA });
     this._pavementMatB = new THREE.MeshLambertMaterial({ color: COLORS.pavementB });
@@ -62,6 +71,12 @@ export class LaneManager {
       color: COLORS.lampGlow,
       emissive: 0x554411,
     });
+    this._waterMatA = new THREE.MeshLambertMaterial({ color: COLORS.waterA });
+    this._waterMatB = new THREE.MeshLambertMaterial({ color: COLORS.waterB });
+    this._gravelMatA = new THREE.MeshLambertMaterial({ color: COLORS.gravelA });
+    this._gravelMatB = new THREE.MeshLambertMaterial({ color: COLORS.gravelB });
+    this._sleeperMat = new THREE.MeshLambertMaterial({ color: COLORS.railSleeper });
+    this._railMat = new THREE.MeshLambertMaterial({ color: COLORS.railSteel });
   }
 
   _ensureSpec(row) {
@@ -207,7 +222,89 @@ export class LaneManager {
       });
     }
 
-    return { group, spec, vehicles };
+    return { group, spec, vehicles, boats: [], rail: null };
+  }
+
+  _buildRiverLane(row, spec) {
+    const group = new THREE.Group();
+    const isEven = Math.abs(row) % 2 === 0;
+
+    const water = new THREE.Mesh(
+      this._waterGeo,
+      isEven ? this._waterMatA : this._waterMatB
+    );
+    water.position.set(0, -0.28, 0);
+    water.receiveShadow = true;
+    group.add(water);
+
+    const boats = [];
+    const startX = -LANE_VISUAL_HALF_WIDTH - 2 + spec.phaseOffset;
+    for (let i = 0; i < spec.count; i += 1) {
+      const x = startX + i * spec.spacing;
+      const mesh = createFeluccaMesh(spec.boatSize);
+      mesh.position.set(x, -0.14, 0);
+      mesh.rotation.y = spec.direction > 0 ? 0 : Math.PI;
+      group.add(mesh);
+
+      boats.push({
+        size: spec.boatSize,
+        x,
+        phase: i * 1.4 + Math.abs(row) * 0.6,
+        mesh,
+      });
+    }
+
+    return { group, spec, vehicles: [], boats, rail: null };
+  }
+
+  _buildRailLane(row, spec) {
+    const group = new THREE.Group();
+    const isEven = Math.abs(row) % 2 === 0;
+
+    const gravel = new THREE.Mesh(
+      this._gravelGeo,
+      isEven ? this._gravelMatA : this._gravelMatB
+    );
+    gravel.position.set(0, -0.22, 0);
+    gravel.receiveShadow = true;
+    group.add(gravel);
+
+    for (let x = -24; x <= 24; x += 0.9) {
+      const sleeper = new THREE.Mesh(this._sleeperGeo, this._sleeperMat);
+      sleeper.position.set(x, -0.1, 0);
+      sleeper.receiveShadow = true;
+      group.add(sleeper);
+    }
+
+    for (const z of [-0.26, 0.26]) {
+      const steel = new THREE.Mesh(this._railGeo, this._railMat);
+      steel.position.set(0, -0.04, z);
+      steel.receiveShadow = true;
+      group.add(steel);
+    }
+
+    const leftSignal = createRailSignalMesh();
+    leftSignal.position.set(-6.8, 0, 0);
+    group.add(leftSignal);
+
+    const rightSignal = createRailSignalMesh();
+    rightSignal.position.set(6.8, 0, 0);
+    group.add(rightSignal);
+
+    const trainMesh = createTrainMesh();
+    trainMesh.position.set(-spec.direction * 36, -0.02, 0);
+    trainMesh.rotation.y = spec.direction > 0 ? 0 : Math.PI;
+    trainMesh.visible = false;
+    group.add(trainMesh);
+
+    const rail = createRailState(spec);
+    rail.mesh = trainMesh;
+    rail.setWarningLights = (warningOn, blinkState) => {
+      leftSignal.userData.setWarningLights?.(warningOn, blinkState);
+      rightSignal.userData.setWarningLights?.(warningOn, blinkState);
+    };
+
+    return { group, spec, vehicles: [], boats: [], rail };
   }
 
   ensureLanesAround(maxRow) {
@@ -226,10 +323,16 @@ export class LaneManager {
     for (let r = minRow; r <= topRow; r += 1) {
       if (this.activeLanes.has(r)) continue;
       const spec = this._ensureSpec(r);
-      const entry =
-        spec.type === 'road'
-          ? this._buildRoadLane(r, spec)
-          : this._buildPavementLane(r, spec);
+      let entry;
+      if (spec.type === 'road') {
+        entry = this._buildRoadLane(r, spec);
+      } else if (spec.type === 'river') {
+        entry = this._buildRiverLane(r, spec);
+      } else if (spec.type === 'rail') {
+        entry = this._buildRailLane(r, spec);
+      } else {
+        entry = this._buildPavementLane(r, spec);
+      }
       entry.group.position.set(0, 0, -r * TILE_SIZE);
       this.scene.add(entry.group);
       this.activeLanes.set(r, entry);
@@ -307,6 +410,10 @@ export class LaneManager {
             return adj && adj.spec.type === 'road' ? adj : null;
           },
         });
+      } else if (entry.spec.type === 'river') {
+        updateRiverBoats(entry.boats, entry.spec, dt, elapsed);
+      } else if (entry.spec.type === 'rail') {
+        updateRailLane(entry.rail, entry.spec, dt, elapsed);
       }
     }
   }

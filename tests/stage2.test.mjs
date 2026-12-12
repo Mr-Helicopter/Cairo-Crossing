@@ -32,7 +32,7 @@ test('generateLaneSpec keeps rows 0..2 clear and generates passable roads/paveme
       assert.ok(['microbus', 'car', 'tuktuk', 'motorbike'].includes(spec.vehicleType));
       assert.ok(spec.speed > 2);
       assert.ok(spec.gap >= 3.0, `Expected passable gap >= 3.0, got ${spec.gap}`);
-    } else {
+    } else if (spec.type === 'pavement') {
       sawPavement = true;
       assert.equal(isPavementPassable(spec.blockedCols), true);
     }

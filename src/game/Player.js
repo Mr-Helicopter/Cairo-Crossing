@@ -124,16 +124,42 @@ export class Player {
     );
   }
 
-  tryHop(direction, isBlockedFn) {
+  carryBy(dx) {
+    this.mesh.position.x += dx;
+    this.col = Math.round(this.mesh.position.x / TILE_SIZE);
+  }
+
+  tryHop(direction, isBlockedFn, options = {}) {
     if (this.isHopping || !(direction in DIR_YAW)) return false;
 
+    const { fromRiver = false, toRiver = false } = options;
     this.facingYaw = DIR_YAW[direction];
 
     const next = getNextGridPos(this.col, this.row, direction);
-    if (!canMoveTo(next.col, next.row, this.maxRow)) {
+    let targetCol = next.col;
+    let targetX = targetCol * TILE_SIZE;
+
+    if (fromRiver) {
+      if (direction === 'left' || direction === 'right') {
+        const stepX = direction === 'left' ? -TILE_SIZE : TILE_SIZE;
+        targetX = this.mesh.position.x + stepX;
+        targetCol = Math.round(targetX / TILE_SIZE);
+      } else if (toRiver) {
+        targetX = this.mesh.position.x;
+        targetCol = Math.round(targetX / TILE_SIZE);
+      } else {
+        targetCol = Math.max(
+          PLAYABLE_MIN_COL,
+          Math.min(PLAYABLE_MAX_COL, Math.round(this.mesh.position.x / TILE_SIZE))
+        );
+        targetX = targetCol * TILE_SIZE;
+      }
+    }
+
+    if (!canMoveTo(targetCol, next.row, this.maxRow)) {
       return false;
     }
-    if (isBlockedFn && isBlockedFn(next.col, next.row)) {
+    if (isBlockedFn && isBlockedFn(targetCol, next.row)) {
       return false;
     }
 
@@ -141,10 +167,10 @@ export class Player {
     this.hopElapsed = 0;
     this.startPos.copy(this.mesh.position);
 
-    const worldTarget = gridToWorld(next.col, next.row);
-    this.targetPos.set(worldTarget.x, 0, worldTarget.z);
+    const worldTarget = gridToWorld(targetCol, next.row);
+    this.targetPos.set(targetX, 0, worldTarget.z);
 
-    this.col = next.col;
+    this.col = targetCol;
     this.row = next.row;
     this.maxRow = Math.max(this.maxRow, this.row);
     return true;
@@ -183,6 +209,12 @@ export class Player {
     this.visual.scale.set(1.25, 0.22, 1.25);
   }
 
+  drown() {
+    this.isHopping = false;
+    this.mesh.position.y = -0.35;
+    this.visual.rotation.x = 0.45;
+  }
+
   reset() {
     this.col = 0;
     this.row = 0;
@@ -194,7 +226,7 @@ export class Player {
     this.mesh.position.set(0, 0, 0);
     this.startPos.set(0, 0, 0);
     this.targetPos.set(0, 0, 0);
-    this.visual.rotation.y = 0;
+    this.visual.rotation.set(0, 0, 0);
     this.visual.scale.set(1, 1, 1);
   }
 }
