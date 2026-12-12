@@ -21,13 +21,50 @@
       Keep moving! Microbus conductor is coming!
     </div>
 
+    <div id="start-screen" class="overlay" role="dialog" aria-modal="true">
+      <div class="card">
+        <h2>Cairo Crossing</h2>
+        <p class="subtitle">Dodge microbuses, cross the Nile, watch for trains.</p>
+        <form id="name-form" novalidate>
+          <div id="saved-name-row" class="saved-name-row hidden">
+            <span>Playing as <strong id="saved-name-text" dir="auto"></strong></span>
+            <button id="edit-name-btn" class="link-btn" type="button">Change Name</button>
+          </div>
+          <input
+            id="player-name-input"
+            type="text"
+            dir="auto"
+            minlength="2"
+            maxlength="16"
+            placeholder="Enter your name (2–16 chars)"
+            autocomplete="nickname"
+          />
+          <div id="name-error" class="form-error hidden" role="alert"></div>
+          <button id="play-btn" class="primary-btn" type="submit">Play</button>
+        </form>
+        <div class="lb-section">
+          <h3>Top 10 Leaderboard</h3>
+          <p id="start-leaderboard-status" class="lb-status">Loading leaderboard...</p>
+          <ol id="start-leaderboard-list" class="lb-list"></ol>
+        </div>
+      </div>
+    </div>
+
     <div id="game-over" class="overlay hidden" role="dialog" aria-modal="true">
       <div class="card">
         <h2>Game Over</h2>
         <p id="game-over-reason">Hit by traffic!</p>
         <p class="score-line">Score: <strong id="game-over-score">0</strong></p>
-        <button id="retry-btn" type="button">Play Again</button>
+        <div class="btn-row">
+          <button id="retry-btn" class="primary-btn" type="button">Play Again</button>
+          <button id="change-name-btn" class="secondary-btn" type="button">Change Name</button>
+        </div>
         <div class="retry-hint">Press Space, Enter, or R</div>
+        <div class="lb-section">
+          <h3>Top 10 Leaderboard</h3>
+          <p id="gameover-leaderboard-status" class="lb-status">Loading leaderboard...</p>
+          <ol id="gameover-leaderboard-list" class="lb-list"></ol>
+        </div>
       </div>
     </div>
 

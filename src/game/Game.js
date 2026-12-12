@@ -7,8 +7,14 @@ import {
   PLAYABLE_MAX_COL,
   PLAYABLE_MIN_COL,
 } from './constants.js';
-import { InputManager } from './InputManager.js';
+import { InputManager, isEditableTarget } from './InputManager.js';
 import { LaneManager } from './LaneManager.js';
+import {
+  getSavedPlayerName,
+  renderLeaderboard,
+  savePlayerName,
+  validatePlayerName,
+} from './LeaderboardService.js';
 import { Player, getNextGridPos } from './Player.js';
 import { checkTrainCollision } from './RailLane.js';
 import { findSupportingFelucca } from './RiverLane.js';
@@ -25,6 +31,20 @@ export class Game {
     gameOverReasonEl,
     gameOverScoreEl,
     retryBtn,
+    changeNameBtn,
+    startEl,
+    nameForm,
+    nameInput,
+    nameErrorEl,
+    savedNameRow,
+    savedNameText,
+    editNameBtn,
+    playBtn,
+    startLbListEl,
+    startLbStatusEl,
+    gameOverLbListEl,
+    gameOverLbStatusEl,
+    leaderboardService,
   }) {
     this.container = container;
     this.scoreEl = scoreEl;
@@ -34,6 +54,21 @@ export class Game {
     this.gameOverReasonEl = gameOverReasonEl;
     this.gameOverScoreEl = gameOverScoreEl;
     this.retryBtn = retryBtn;
+    this.changeNameBtn = changeNameBtn;
+    this.startEl = startEl;
+    this.nameForm = nameForm;
+    this.nameInput = nameInput;
+    this.nameErrorEl = nameErrorEl;
+    this.savedNameRow = savedNameRow;
+    this.savedNameText = savedNameText;
+    this.editNameBtn = editNameBtn;
+    this.playBtn = playBtn;
+    this.startLbListEl = startLbListEl;
+    this.startLbStatusEl = startLbStatusEl;
+    this.gameOverLbListEl = gameOverLbListEl;
+    this.gameOverLbStatusEl = gameOverLbStatusEl;
+    this.leaderboardService = leaderboardService ?? null;
+    this.playerName = getSavedPlayerName();
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -59,7 +94,7 @@ export class Game {
     this.laneManager.ensureLanesAround(this.player.maxRow);
     this.input = new InputManager(this.renderer.domElement);
 
-    this.state = 'playing'; // 'playing' | 'conductor_grab' | 'gameover'
+    this.state = this.startEl ? 'start' : 'playing'; // 'start' | 'playing' | 'conductor_grab' | 'gameover'
     this.elapsed = 0;
     this.hasMoved = false;
     this.idleTime = 0;
@@ -79,6 +114,7 @@ export class Game {
     window.addEventListener('resize', this._onResize);
 
     this._onRetryKey = (e) => {
+      if (isEditableTarget(e.target)) return;
       if (this.state !== 'gameover') return;
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR') {
         e.preventDefault();
@@ -94,6 +130,45 @@ export class Game {
         }
       };
       this.retryBtn.addEventListener('click', this._onRetryClick);
+    }
+
+    if (this.changeNameBtn) {
+      this._onChangeNameClick = () => {
+        this.showStartScreen(true);
+      };
+      this.changeNameBtn.addEventListener('click', this._onChangeNameClick);
+    }
+
+    if (this.editNameBtn) {
+      this._onEditNameClick = () => {
+        this._setNameEditMode(true);
+      };
+      this.editNameBtn.addEventListener('click', this._onEditNameClick);
+    }
+
+    if (this.nameForm) {
+      this._onNameSubmit = (e) => {
+        e.preventDefault();
+        const raw = this.nameInput ? this.nameInput.value : this.playerName;
+        const check = validatePlayerName(raw);
+        if (!check.valid) {
+          if (this.nameErrorEl) {
+            this.nameErrorEl.textContent = check.error;
+            this.nameErrorEl.classList.remove('hidden');
+          }
+          return;
+        }
+        if (this.nameErrorEl) {
+          this.nameErrorEl.textContent = '';
+          this.nameErrorEl.classList.add('hidden');
+        }
+        this.startGame(check.trimmed);
+      };
+      this.nameForm.addEventListener('submit', this._onNameSubmit);
+    }
+
+    if (this.startEl) {
+      this.showStartScreen(false);
     }
 
     this._updateHud();
@@ -138,6 +213,76 @@ export class Game {
     }
   }
 
+  _setNameEditMode(editing) {
+    const hasSaved = Boolean(this.playerName);
+    const showInput = editing || !hasSaved;
+    if (this.nameInput) {
+      this.nameInput.classList.toggle('hidden', !showInput);
+      if (showInput) {
+        this.nameInput.value = this.playerName || '';
+        this.nameInput.focus();
+      }
+    }
+    if (this.savedNameRow) {
+      this.savedNameRow.classList.toggle('hidden', showInput);
+    }
+    if (this.savedNameText) {
+      this.savedNameText.textContent = this.playerName;
+    }
+    if (this.nameErrorEl) {
+      this.nameErrorEl.textContent = '';
+      this.nameErrorEl.classList.add('hidden');
+    }
+  }
+
+  showStartScreen(forceEdit = false) {
+    if (this.gameOverEl) {
+      this.gameOverEl.classList.add('hidden');
+    }
+    if (this.idleWarnEl) {
+      this.idleWarnEl.classList.add('hidden');
+    }
+    this.state = 'start';
+    this.input.clear();
+    this._setNameEditMode(forceEdit);
+    if (this.startEl) {
+      this.startEl.classList.remove('hidden');
+    }
+    this.refreshLeaderboards();
+  }
+
+  startGame(name) {
+    const saved = savePlayerName(name);
+    if (saved) {
+      this.playerName = saved;
+    }
+    if (this.startEl) {
+      this.startEl.classList.add('hidden');
+    }
+    this.restart();
+  }
+
+  async refreshLeaderboards() {
+    if (!this.leaderboardService) return;
+    const res = await this.leaderboardService.fetchLeaderboard();
+    renderLeaderboard(this.startLbListEl, this.startLbStatusEl, res);
+    renderLeaderboard(this.gameOverLbListEl, this.gameOverLbStatusEl, res);
+  }
+
+  async _submitAndRefreshLeaderboard(score) {
+    if (!this.leaderboardService) return;
+    if (this.gameOverLbStatusEl) {
+      this.gameOverLbStatusEl.textContent = 'Saving score...';
+      this.gameOverLbStatusEl.classList.remove('hidden');
+    }
+    if (this.playerName) {
+      await this.leaderboardService.submitScore(this.playerName, score);
+    }
+    const res = await this.leaderboardService.fetchLeaderboard();
+    renderLeaderboard(this.gameOverLbListEl, this.gameOverLbStatusEl, res);
+    renderLeaderboard(this.startLbListEl, this.startLbStatusEl, res);
+  }
+
   _triggerGameOver(reason) {
     this.state = 'gameover';
     this.input.clear();
@@ -153,6 +298,7 @@ export class Game {
     if (this.gameOverEl) {
       this.gameOverEl.classList.remove('hidden');
     }
+    this._submitAndRefreshLeaderboard(this.player.maxRow);
   }
 
   _startConductorGrab() {

@@ -25,6 +25,17 @@ export function classifyTouchGesture(dx, dy, threshold = SWIPE_THRESHOLD_PX) {
   return dy > 0 ? 'back' : 'forward';
 }
 
+export function isEditableTarget(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    Boolean(target.isContentEditable)
+  );
+}
+
 export class InputManager {
   constructor(element) {
     this.element = element;
@@ -33,6 +44,7 @@ export class InputManager {
     this.activeTouch = null;
 
     this._onKeyDown = (e) => {
+      if (isEditableTarget(e.target)) return;
       if (e.repeat) return;
       const dir = KEY_TO_DIR[e.code];
       if (!dir) return;
