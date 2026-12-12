@@ -20,6 +20,7 @@ export const PLAYER_HALF_WIDTH = 0.3;
 export const VEHICLE_HALF_LENGTHS = {
   microbus: 1.02,
   car: 0.78,
+  police: 0.82,
   tuktuk: 0.55,
   motorbike: 0.45,
 };
@@ -86,6 +87,12 @@ export const COLORS = {
   bikeFrames: [0xb83227, 0x2c6eb5, 0x2d8a5e, 0xd9822b],
   bikeRider: 0x3b6e8c,
   bikeRiders: [0x3b6e8c, 0x7a4b3a, 0x4f6d4a, 0x5c4b7a],
+  policeWhite: 0xf4f5f7,
+  policeNavy: 0x1a2639,
+  sirenRedOn: 0xff2a2a,
+  sirenRedOff: 0x5c1111,
+  sirenBlueOn: 0x2b8cff,
+  sirenBlueOff: 0x112b5c,
 
   // Microbus conductor
   conductorShirt: 0x2b59c3,

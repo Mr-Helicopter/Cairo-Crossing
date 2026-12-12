@@ -49,6 +49,7 @@ test('checkVehicleCollision detects hits and misses accurately', () => {
     { type: 'tuktuk', x: -4.0 },
     { type: 'motorbike', x: 0.0 },
     { type: 'car', x: -8.0 },
+    { type: 'police', x: 10.0 },
   ];
 
   // Direct hit on motorbike at x=0
@@ -61,6 +62,8 @@ test('checkVehicleCollision detects hits and misses accurately', () => {
   assert.equal(checkVehicleCollision(-3.3, vehicles)?.type, 'tuktuk');
   // Hit on car (half-length 0.78 + player 0.3 = 1.08)
   assert.equal(checkVehicleCollision(-7.0, vehicles)?.type, 'car');
+  // Hit on police car (half-length 0.82 + player 0.3 = 1.12)
+  assert.equal(checkVehicleCollision(9.0, vehicles)?.type, 'police');
 });
 
 test('updateRoadVehicles wraps vehicles, triggers microbus stop, and zigzags tuk-tuks', () => {
@@ -161,4 +164,61 @@ test('updateRoadVehicles wraps vehicles, triggers microbus stop, and zigzags tuk
     getAdjacentRoadLane: () => null,
   });
   assert.equal(isolatedTuktuks[0].zOffset, 0);
+});
+
+test('police cars speed through traffic, flash sirens, swerve aggressively, and despawn', () => {
+  const sirenPhases = [];
+  const policeCar = {
+    type: 'police',
+    x: 0,
+    speed: 10.5,
+    currentSpeed: 10.5,
+    isTransient: true,
+    phase: 0.2,
+    zOffset: 0,
+    yawOffset: 0,
+    laneOffset: 0,
+    laneChangeFrom: 0,
+    laneChangeTo: 0,
+    laneChangeProgress: 1,
+    laneChangeDuration: 0.26,
+    nextLaneChangeCooldown: 5.0,
+    laneChangeDirPref: 1,
+    setSirenPhase: (p) => sirenPhases.push(p),
+  };
+  const slowerAhead = {
+    type: 'car',
+    x: 3.0,
+    currentSpeed: 3.0,
+  };
+  const hostLane = { spec: { type: 'road' }, vehicles: [policeCar, slowerAhead] };
+  const adjacentLane = { spec: { type: 'road' }, vehicles: [] };
+  const context = {
+    row: 10,
+    getAdjacentRoadLane: (r) => {
+      if (r === 10) return hostLane;
+      if (r === 11) return adjacentLane;
+      return null;
+    },
+  };
+
+  // Step 1: siren toggles, police car moves fast and reactively swerves around slowerAhead
+  updateRoadVehicles(hostLane.vehicles, { direction: 1, speed: 3.0 }, 0.1, 0.0, context);
+  assert.ok(policeCar.x > 0.9, 'Expected police car to move at high speed');
+  assert.equal(policeCar.laneChangeTo, 1, 'Expected reactive swerve around slower vehicle ahead');
+
+  updateRoadVehicles(hostLane.vehicles, { direction: 1, speed: 3.0 }, 0.15, 0.15, context);
+  assert.ok(sirenPhases.includes(true) && sirenPhases.includes(false), 'Expected siren to flash');
+  assert.ok(policeCar.zOffset < 0 && policeCar.zOffset > -1);
+  assert.notEqual(policeCar.yawOffset, 0);
+
+  // Finish swerve
+  updateRoadVehicles(hostLane.vehicles, { direction: 1, speed: 3.0 }, 0.2, 0.35, context);
+  assert.equal(policeCar.laneOffset, 1);
+  assert.equal(policeCar.zOffset, -1);
+
+  // Move past exit boundary -> transient despawn
+  policeCar.x = LANE_VISUAL_HALF_WIDTH + 3.2;
+  updateRoadVehicles(hostLane.vehicles, { direction: 1, speed: 3.0 }, 0.1, 0.45, context);
+  assert.equal(hostLane.vehicles.includes(policeCar), false);
 });

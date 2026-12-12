@@ -293,7 +293,7 @@ export class Game {
 
   _step(dt) {
     this.elapsed += dt;
-    this.laneManager.update(dt, this.elapsed);
+    this.laneManager.update(dt, this.elapsed, this.player.row);
 
     if (this.state === 'playing') {
       if (!this.player.isHopping) {
@@ -330,6 +330,7 @@ export class Game {
           const labels = {
             microbus: 'Hit by a Cairo microbus!',
             car: 'Hit by a Cairo car!',
+            police: 'Hit by a speeding police car!',
             tuktuk: 'Clipped by a zigzagging tuk-tuk!',
             motorbike: 'Struck by a speeding motorbike!',
           };

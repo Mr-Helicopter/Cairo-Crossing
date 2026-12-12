@@ -8,7 +8,11 @@ import {
   PLAYABLE_MIN_COL,
   TILE_SIZE,
 } from './constants.js';
-import { createGeneratorState, generateLaneSpec } from './LaneGenerator.js';
+import {
+  createGeneratorState,
+  generateLaneSpec,
+  getDifficulty,
+} from './LaneGenerator.js';
 import { updateRoadVehicles } from './TrafficLane.js';
 import {
   createObstacleMesh,
@@ -30,6 +34,7 @@ export class LaneManager {
     this.specs = new Map();
     this.genState = createGeneratorState();
     this.highestGeneratedRow = -1;
+    this._policeSpawnTimer = 3.5;
 
     const fullWidth = LANE_VISUAL_HALF_WIDTH * 2;
     const playableWidth = PLAYABLE_MAX_COL - PLAYABLE_MIN_COL + 1;
@@ -231,7 +236,68 @@ export class LaneManager {
     }
   }
 
-  update(dt, elapsed) {
+  _spawnRandomPoliceCar(focusRow) {
+    let activePolice = 0;
+    const candidates = [];
+    const multiLaneCandidates = [];
+
+    for (const [row, entry] of this.activeLanes.entries()) {
+      if (entry.spec.type !== 'road') continue;
+      for (const v of entry.vehicles) {
+        if (v.type === 'police') activePolice += 1;
+      }
+      if (row >= focusRow && row <= focusRow + 12) {
+        candidates.push({ row, entry });
+        const hasAdj =
+          this.activeLanes.get(row - 1)?.spec.type === 'road' ||
+          this.activeLanes.get(row + 1)?.spec.type === 'road';
+        if (hasAdj) {
+          multiLaneCandidates.push({ row, entry });
+        }
+      }
+    }
+
+    const maxPolice = focusRow > 40 ? 2 : 1;
+    if (activePolice >= maxPolice || candidates.length === 0) return;
+
+    const pool = multiLaneCandidates.length > 0 ? multiLaneCandidates : candidates;
+    const { row, entry } = pool[Math.floor(Math.random() * pool.length)];
+
+    const mesh = createVehicleMesh('police');
+    const startX = -entry.spec.direction * (LANE_VISUAL_HALF_WIDTH + 2);
+    mesh.position.set(startX, -0.11, 0);
+    mesh.rotation.y = entry.spec.direction > 0 ? 0 : Math.PI;
+    entry.group.add(mesh);
+
+    const speed = 9.0 + getDifficulty(row) * 3.0;
+    entry.vehicles.push({
+      type: 'police',
+      x: startX,
+      speed,
+      currentSpeed: speed,
+      isTransient: true,
+      phase: Math.random() * 2,
+      zOffset: 0,
+      yawOffset: 0,
+      laneOffset: 0,
+      laneChangeFrom: 0,
+      laneChangeTo: 0,
+      laneChangeProgress: 1,
+      laneChangeDuration: 0.26,
+      nextLaneChangeCooldown: 0.4,
+      laneChangeDirPref: Math.random() < 0.5 ? 1 : -1,
+      mesh,
+      setSirenPhase: mesh.userData.setSirenPhase ?? null,
+    });
+  }
+
+  update(dt, elapsed, focusRow = 0) {
+    this._policeSpawnTimer -= dt;
+    if (this._policeSpawnTimer <= 0) {
+      this._spawnRandomPoliceCar(focusRow);
+      this._policeSpawnTimer = 5.0 + Math.random() * 5.0;
+    }
+
     for (const [row, entry] of this.activeLanes.entries()) {
       if (entry.spec.type === 'road') {
         updateRoadVehicles(entry.vehicles, entry.spec, dt, elapsed, {
@@ -278,6 +344,7 @@ export class LaneManager {
     this.specs.clear();
     this.genState = createGeneratorState();
     this.highestGeneratedRow = -1;
+    this._policeSpawnTimer = 3.5;
   }
 
   get activeCount() {

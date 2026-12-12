@@ -136,6 +136,98 @@ export function createCarMesh(variant = 0) {
   return group;
 }
 
+export function createPoliceCarMesh() {
+  const group = new THREE.Group();
+
+  // Lower body
+  const lower = box(1.64, 0.36, 0.76, COLORS.policeWhite);
+  lower.position.set(0, 0.3, 0);
+  group.add(lower);
+
+  // Dark navy side stripe & hood/trunk accents
+  const stripe = box(1.66, 0.1, 0.78, COLORS.policeNavy);
+  stripe.position.set(0, 0.28, 0);
+  group.add(stripe);
+
+  const hoodAccent = box(0.46, 0.04, 0.74, COLORS.policeNavy);
+  hoodAccent.position.set(0.56, 0.49, 0);
+  group.add(hoodAccent);
+
+  const trunkAccent = box(0.32, 0.04, 0.74, COLORS.policeNavy);
+  trunkAccent.position.set(-0.62, 0.49, 0);
+  group.add(trunkAccent);
+
+  // Cabin
+  const cabin = box(0.86, 0.28, 0.66, COLORS.policeWhite);
+  cabin.position.set(-0.08, 0.6, 0);
+  group.add(cabin);
+
+  // Front/rear windshields & side windows
+  const frontRearGlass = box(0.9, 0.18, 0.56, COLORS.windowDark);
+  frontRearGlass.position.set(-0.08, 0.59, 0);
+  group.add(frontRearGlass);
+
+  const sideGlass = box(0.68, 0.18, 0.68, COLORS.windowDark);
+  sideGlass.position.set(-0.08, 0.59, 0);
+  group.add(sideGlass);
+
+  // Wheels
+  const wheelCoords = [
+    [-0.5, 0.13, 0.37],
+    [0.5, 0.13, 0.37],
+    [-0.5, 0.13, -0.37],
+    [0.5, 0.13, -0.37],
+  ];
+  for (const [x, y, z] of wheelCoords) {
+    const w = box(0.26, 0.26, 0.1, COLORS.wheel);
+    w.position.set(x, y, z);
+    group.add(w);
+  }
+
+  // Headlights (+X front) & taillights (-X rear)
+  for (const z of [-0.22, 0.22]) {
+    const hl = box(0.06, 0.1, 0.14, COLORS.headlight);
+    hl.position.set(0.83, 0.3, z);
+    group.add(hl);
+
+    const tl = box(0.06, 0.1, 0.14, COLORS.carTaillight);
+    tl.position.set(-0.83, 0.3, z);
+    group.add(tl);
+  }
+
+  // Roof lightbar
+  const barMount = box(0.14, 0.06, 0.52, COLORS.lampPole);
+  barMount.position.set(-0.06, 0.77, 0);
+  group.add(barMount);
+
+  const beaconGeo = new THREE.BoxGeometry(0.14, 0.09, 0.2);
+  const redOnMat = new THREE.MeshLambertMaterial({
+    color: COLORS.sirenRedOn,
+    emissive: 0xcc1111,
+  });
+  const redOffMat = new THREE.MeshLambertMaterial({ color: COLORS.sirenRedOff });
+  const blueOnMat = new THREE.MeshLambertMaterial({
+    color: COLORS.sirenBlueOn,
+    emissive: 0x1155cc,
+  });
+  const blueOffMat = new THREE.MeshLambertMaterial({ color: COLORS.sirenBlueOff });
+
+  const redBeacon = new THREE.Mesh(beaconGeo, redOnMat);
+  redBeacon.position.set(-0.06, 0.83, -0.15);
+  group.add(redBeacon);
+
+  const blueBeacon = new THREE.Mesh(beaconGeo, blueOffMat);
+  blueBeacon.position.set(-0.06, 0.83, 0.15);
+  group.add(blueBeacon);
+
+  group.userData.setSirenPhase = (phase) => {
+    redBeacon.material = phase ? redOnMat : redOffMat;
+    blueBeacon.material = phase ? blueOffMat : blueOnMat;
+  };
+
+  return group;
+}
+
 export function createTuktukMesh(variant = 0) {
   const group = new THREE.Group();
   const canopyColor =
@@ -221,6 +313,8 @@ export function createVehicleMesh(type, variant = 0) {
       return createMicrobusMesh(variant);
     case 'car':
       return createCarMesh(variant);
+    case 'police':
+      return createPoliceCarMesh();
     case 'tuktuk':
       return createTuktukMesh(variant);
     case 'motorbike':
