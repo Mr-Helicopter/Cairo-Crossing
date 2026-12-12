@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   CAMERA_MIN_HALF_H,
   CAMERA_MIN_HALF_W,
+  CAMERA_MOBILE_ZOOM,
   CAMERA_OFFSET,
 } from './constants.js';
 
@@ -20,7 +21,9 @@ export class CameraController {
 
   resize(width, height) {
     const aspect = width / Math.max(1, height);
-    const halfH = Math.max(CAMERA_MIN_HALF_H, CAMERA_MIN_HALF_W / aspect);
+    const isMobile = aspect < 1 || (width <= 900 && height <= 520);
+    const zoom = isMobile ? CAMERA_MOBILE_ZOOM : 1;
+    const halfH = Math.max(CAMERA_MIN_HALF_H, CAMERA_MIN_HALF_W / aspect) / zoom;
     const halfW = halfH * aspect;
 
     this.camera.left = -halfW;

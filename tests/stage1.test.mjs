@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  CAMERA_MIN_HALF_H,
+  CAMERA_MIN_HALF_W,
+  CAMERA_MOBILE_ZOOM,
   LANES_AHEAD,
   LANES_BEHIND,
   MAX_BACKTRACK_ROWS,
@@ -9,6 +12,7 @@ import {
   PLAYABLE_MIN_COL,
   SWIPE_THRESHOLD_PX,
 } from '../src/game/constants.js';
+import { CameraController } from '../src/game/CameraController.js';
 import { classifyTouchGesture } from '../src/game/InputManager.js';
 import { computeLaneWindow } from '../src/game/LaneManager.js';
 import { canMoveTo, getNextGridPos, gridToWorld } from '../src/game/Player.js';
@@ -58,4 +62,12 @@ test('computeLaneWindow shifts with maxRow and keeps window size constant', () =
   assert.equal(w25.minRow, 25 - LANES_BEHIND);
   assert.equal(w25.maxRow, 25 + LANES_AHEAD);
   assert.equal(w25.maxRow - w25.minRow + 1, expectedSize);
+});
+
+test('CameraController zooms in 15% on mobile without changing desktop framing', () => {
+  const cam = new CameraController(1280, 800);
+  assert.equal(cam.camera.top, CAMERA_MIN_HALF_H);
+
+  cam.resize(390, 844);
+  assert.ok(Math.abs(cam.camera.right - CAMERA_MIN_HALF_W / CAMERA_MOBILE_ZOOM) < 1e-6);
 });

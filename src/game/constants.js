@@ -15,6 +15,7 @@ export const SWIPE_THRESHOLD_PX = 28;
 export const CAMERA_OFFSET = { x: 4.5, y: 11, z: 8.5 };
 export const CAMERA_MIN_HALF_W = 6.2;
 export const CAMERA_MIN_HALF_H = 5.6;
+export const CAMERA_MOBILE_ZOOM = 1.15;
 
 export const PLAYER_HALF_WIDTH = 0.3;
 export const VEHICLE_HALF_LENGTHS = {
