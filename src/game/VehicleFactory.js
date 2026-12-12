@@ -1,0 +1,254 @@
+import * as THREE from 'three';
+import { COLORS } from './constants.js';
+
+function box(w, h, d, color) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshLambertMaterial({ color })
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+export function createMicrobusMesh() {
+  const group = new THREE.Group();
+
+  // Main white body
+  const body = box(2.04, 0.72, 0.78, COLORS.microbusBody);
+  body.position.set(0, 0.5, 0);
+  group.add(body);
+
+  // Teal Cairo stripe
+  const stripe = box(2.06, 0.14, 0.8, COLORS.microbusStripe);
+  stripe.position.set(0, 0.44, 0);
+  group.add(stripe);
+
+  // Roof rack
+  const rack = box(1.25, 0.08, 0.62, COLORS.lampPole);
+  rack.position.set(-0.1, 0.9, 0);
+  group.add(rack);
+
+  // Windshield & side windows
+  const windshield = box(0.1, 0.28, 0.68, COLORS.windowDark);
+  windshield.position.set(0.98, 0.66, 0);
+  group.add(windshield);
+
+  const sideWin = box(1.35, 0.22, 0.8, COLORS.windowDark);
+  sideWin.position.set(-0.15, 0.66, 0);
+  group.add(sideWin);
+
+  // Wheels
+  const wheelCoords = [
+    [-0.62, 0.14, 0.38],
+    [0.62, 0.14, 0.38],
+    [-0.62, 0.14, -0.38],
+    [0.62, 0.14, -0.38],
+  ];
+  for (const [x, y, z] of wheelCoords) {
+    const w = box(0.28, 0.28, 0.1, COLORS.wheel);
+    w.position.set(x, y, z);
+    group.add(w);
+  }
+
+  // Headlights (+X front)
+  for (const z of [-0.24, 0.24]) {
+    const hl = box(0.06, 0.12, 0.14, COLORS.headlight);
+    hl.position.set(1.03, 0.3, z);
+    group.add(hl);
+  }
+
+  // Brake lights (-X rear)
+  const brakeOffMat = new THREE.MeshLambertMaterial({ color: COLORS.brakeOff });
+  const brakeOnMat = new THREE.MeshLambertMaterial({
+    color: COLORS.brakeOn,
+    emissive: 0xaa0000,
+  });
+  const brakeGeo = new THREE.BoxGeometry(0.06, 0.14, 0.14);
+  const brakeLights = [];
+  for (const z of [-0.26, 0.26]) {
+    const bl = new THREE.Mesh(brakeGeo, brakeOffMat);
+    bl.position.set(-1.03, 0.32, z);
+    group.add(bl);
+    brakeLights.push(bl);
+  }
+
+  group.userData.setBraking = (isBraking) => {
+    const mat = isBraking ? brakeOnMat : brakeOffMat;
+    for (const bl of brakeLights) {
+      bl.material = mat;
+    }
+  };
+
+  return group;
+}
+
+export function createTuktukMesh() {
+  const group = new THREE.Group();
+
+  // Chassis
+  const base = box(1.06, 0.32, 0.66, COLORS.tuktukBody);
+  base.position.set(0, 0.26, 0);
+  group.add(base);
+
+  // Yellow canopy & front shield
+  const canopy = box(0.86, 0.42, 0.62, COLORS.tuktukCanopy);
+  canopy.position.set(-0.08, 0.63, 0);
+  group.add(canopy);
+
+  const frontShield = box(0.24, 0.45, 0.56, COLORS.tuktukCanopy);
+  frontShield.position.set(0.4, 0.52, 0);
+  group.add(frontShield);
+
+  const windshield = box(0.08, 0.24, 0.46, COLORS.windowDark);
+  windshield.position.set(0.49, 0.66, 0);
+  group.add(windshield);
+
+  // 3 wheels
+  const frontWheel = box(0.24, 0.24, 0.1, COLORS.wheel);
+  frontWheel.position.set(0.4, 0.12, 0);
+  group.add(frontWheel);
+
+  for (const z of [-0.32, 0.32]) {
+    const rw = box(0.24, 0.24, 0.1, COLORS.wheel);
+    rw.position.set(-0.34, 0.12, z);
+    group.add(rw);
+  }
+
+  const hl = box(0.06, 0.1, 0.14, COLORS.headlight);
+  hl.position.set(0.53, 0.34, 0);
+  group.add(hl);
+
+  return group;
+}
+
+export function createMotorbikeMesh() {
+  const group = new THREE.Group();
+
+  const frame = box(0.76, 0.24, 0.22, COLORS.bikeFrame);
+  frame.position.set(0, 0.28, 0);
+  group.add(frame);
+
+  for (const x of [-0.28, 0.28]) {
+    const w = box(0.26, 0.26, 0.1, COLORS.wheel);
+    w.position.set(x, 0.13, 0);
+    group.add(w);
+  }
+
+  const handlebar = box(0.1, 0.18, 0.44, COLORS.lampPole);
+  handlebar.position.set(0.24, 0.48, 0);
+  group.add(handlebar);
+
+  const hl = box(0.06, 0.1, 0.1, COLORS.headlight);
+  hl.position.set(0.38, 0.42, 0);
+  group.add(hl);
+
+  // Rider
+  const torso = box(0.28, 0.36, 0.28, COLORS.bikeRider);
+  torso.position.set(-0.04, 0.56, 0);
+  torso.rotation.z = -0.22;
+  group.add(torso);
+
+  const helmet = box(0.24, 0.22, 0.24, COLORS.curbWhite);
+  helmet.position.set(0.04, 0.84, 0);
+  group.add(helmet);
+
+  return group;
+}
+
+export function createVehicleMesh(type) {
+  switch (type) {
+    case 'microbus':
+      return createMicrobusMesh();
+    case 'tuktuk':
+      return createTuktukMesh();
+    case 'motorbike':
+      return createMotorbikeMesh();
+    default:
+      return createTuktukMesh();
+  }
+}
+
+export function createObstacleMesh(variant = 0) {
+  const group = new THREE.Group();
+
+  if (variant % 2 === 0) {
+    // Potted Cairo palm / street shrub
+    const pot = box(0.46, 0.34, 0.46, COLORS.pot);
+    pot.position.set(0, 0.17, 0);
+    group.add(pot);
+
+    const trunk = box(0.18, 0.58, 0.18, COLORS.trunk);
+    trunk.position.set(0, 0.62, 0);
+    group.add(trunk);
+
+    const crownA = box(0.76, 0.22, 0.34, COLORS.palmLeaf);
+    crownA.position.set(0, 0.96, 0);
+    group.add(crownA);
+
+    const crownB = box(0.34, 0.22, 0.76, COLORS.palmLeaf);
+    crownB.position.set(0, 0.96, 0);
+    group.add(crownB);
+  } else {
+    // Market wooden crate stack
+    const crate1 = box(0.66, 0.44, 0.66, COLORS.crate);
+    crate1.position.set(0, 0.22, 0);
+    group.add(crate1);
+
+    const crate2 = box(0.46, 0.36, 0.46, COLORS.buildingA);
+    crate2.position.set(0.04, 0.62, -0.04);
+    group.add(crate2);
+  }
+
+  return group;
+}
+
+export function createRoadsideBuildingMesh(variant = 0) {
+  const group = new THREE.Group();
+  const wallColors = [COLORS.buildingA, COLORS.buildingB, COLORS.buildingC];
+  const wallColor = wallColors[Math.abs(variant) % wallColors.length];
+  const height = 1.9 + (Math.abs(variant) % 3) * 0.65;
+
+  const body = box(2.4, height, 1.8, wallColor);
+  body.position.set(0, height / 2, 0);
+  group.add(body);
+
+  // Dark window recesses
+  for (const xOff of [-0.55, 0.55]) {
+    const win = box(0.42, 0.42, 1.84, COLORS.windowDark);
+    win.position.set(xOff, height - 0.58, 0);
+    group.add(win);
+  }
+
+  // Shopfront awning
+  const awningColor = variant % 2 === 0 ? COLORS.awningRed : COLORS.awningTeal;
+  const awning = box(2.46, 0.2, 0.55, awningColor);
+  awning.position.set(0, 0.95, 0.85);
+  group.add(awning);
+
+  return group;
+}
+
+export function createConductorMesh() {
+  const group = new THREE.Group();
+
+  const pants = box(0.42, 0.36, 0.3, COLORS.conductorPants);
+  pants.position.set(0, 0.18, 0);
+  group.add(pants);
+
+  const shirt = box(0.48, 0.42, 0.34, COLORS.conductorShirt);
+  shirt.position.set(0, 0.54, 0);
+  group.add(shirt);
+
+  const head = box(0.34, 0.32, 0.32, COLORS.playerSkin);
+  head.position.set(0, 0.92, 0);
+  group.add(head);
+
+  // Raised grabbing arm
+  const arm = box(0.14, 0.44, 0.14, COLORS.conductorShirt);
+  arm.position.set(0.3, 0.72, 0);
+  arm.rotation.z = -0.45;
+  group.add(arm);
+
+  return group;
+}

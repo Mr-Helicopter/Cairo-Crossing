@@ -8,6 +8,13 @@ import {
   PLAYABLE_MIN_COL,
   TILE_SIZE,
 } from './constants.js';
+import { createGeneratorState, generateLaneSpec } from './LaneGenerator.js';
+import { updateRoadVehicles } from './TrafficLane.js';
+import {
+  createObstacleMesh,
+  createRoadsideBuildingMesh,
+  createVehicleMesh,
+} from './VehicleFactory.js';
 
 export function computeLaneWindow(maxRow, behind = LANES_BEHIND, ahead = LANES_AHEAD) {
   return {
@@ -20,101 +27,226 @@ export class LaneManager {
   constructor(scene) {
     this.scene = scene;
     this.activeLanes = new Map();
-    this.pool = [];
+    this.specs = new Map();
+    this.genState = createGeneratorState();
+    this.highestGeneratedRow = -1;
 
+    const fullWidth = LANE_VISUAL_HALF_WIDTH * 2;
     const playableWidth = PLAYABLE_MAX_COL - PLAYABLE_MIN_COL + 1;
     const borderWidth = LANE_VISUAL_HALF_WIDTH - playableWidth / 2;
     this._borderCenterOffset = playableWidth / 2 + borderWidth / 2;
 
     this._playableGeo = new THREE.BoxGeometry(playableWidth, 0.3, TILE_SIZE);
     this._borderGeo = new THREE.BoxGeometry(borderWidth, 0.3, TILE_SIZE);
-    this._curbGeo = new THREE.BoxGeometry(0.2, 0.38, TILE_SIZE);
-    this._bollardGeo = new THREE.BoxGeometry(0.32, 0.55, 0.32);
+    this._asphaltGeo = new THREE.BoxGeometry(fullWidth, 0.2, TILE_SIZE);
+    this._dashGeo = new THREE.BoxGeometry(0.65, 0.02, 0.08);
+    this._curbGeo = new THREE.BoxGeometry(0.24, 0.36, 0.5);
+    this._lampPoleGeo = new THREE.BoxGeometry(0.1, 1.85, 0.1);
+    this._lampGlowGeo = new THREE.BoxGeometry(0.26, 0.14, 0.18);
 
     this._pavementMatA = new THREE.MeshLambertMaterial({ color: COLORS.pavementA });
     this._pavementMatB = new THREE.MeshLambertMaterial({ color: COLORS.pavementB });
-    this._borderMat = new THREE.MeshLambertMaterial({ color: COLORS.borderSand });
-    this._curbMat = new THREE.MeshLambertMaterial({ color: COLORS.curb });
-    this._bollardMat = new THREE.MeshLambertMaterial({ color: COLORS.bollard });
+    this._sidewalkEdgeMat = new THREE.MeshLambertMaterial({ color: COLORS.sidewalkEdge });
+    this._asphaltMatA = new THREE.MeshLambertMaterial({ color: COLORS.asphaltA });
+    this._asphaltMatB = new THREE.MeshLambertMaterial({ color: COLORS.asphaltB });
+    this._dashMat = new THREE.MeshLambertMaterial({ color: COLORS.laneDash });
+    this._curbWhiteMat = new THREE.MeshLambertMaterial({ color: COLORS.curbWhite });
+    this._curbDarkMat = new THREE.MeshLambertMaterial({ color: COLORS.curbDark });
+    this._lampPoleMat = new THREE.MeshLambertMaterial({ color: COLORS.lampPole });
+    this._lampGlowMat = new THREE.MeshLambertMaterial({
+      color: COLORS.lampGlow,
+      emissive: 0x554411,
+    });
   }
 
-  _createLaneGroup() {
-    const group = new THREE.Group();
+  _ensureSpec(row) {
+    if (row < 0) {
+      return { row, type: 'pavement', blockedCols: new Set() };
+    }
+    while (this.highestGeneratedRow < row) {
+      this.highestGeneratedRow += 1;
+      const spec = generateLaneSpec(this.highestGeneratedRow, this.genState);
+      this.specs.set(this.highestGeneratedRow, spec);
+    }
+    return this.specs.get(row);
+  }
 
-    const playable = new THREE.Mesh(this._playableGeo, this._pavementMatA);
+  _buildPavementLane(row, spec) {
+    const group = new THREE.Group();
+    const isEven = Math.abs(row) % 2 === 0;
+
+    const playable = new THREE.Mesh(
+      this._playableGeo,
+      isEven ? this._pavementMatA : this._pavementMatB
+    );
     playable.position.set(0, -0.15, 0);
     playable.receiveShadow = true;
+    group.add(playable);
 
-    const leftBorder = new THREE.Mesh(this._borderGeo, this._borderMat);
+    const leftBorder = new THREE.Mesh(this._borderGeo, this._sidewalkEdgeMat);
     leftBorder.position.set(-this._borderCenterOffset, -0.15, 0);
     leftBorder.receiveShadow = true;
+    group.add(leftBorder);
 
-    const rightBorder = new THREE.Mesh(this._borderGeo, this._borderMat);
+    const rightBorder = new THREE.Mesh(this._borderGeo, this._sidewalkEdgeMat);
     rightBorder.position.set(this._borderCenterOffset, -0.15, 0);
     rightBorder.receiveShadow = true;
+    group.add(rightBorder);
 
-    const leftCurb = new THREE.Mesh(this._curbGeo, this._curbMat);
-    leftCurb.position.set(-6.6, -0.11, 0);
-    leftCurb.receiveShadow = true;
+    // Alternating black-and-white painted Cairo curbs
+    for (const sideX of [-6.62, 6.62]) {
+      const curbA = new THREE.Mesh(this._curbGeo, this._curbWhiteMat);
+      curbA.position.set(sideX, -0.1, -0.25);
+      curbA.receiveShadow = true;
+      group.add(curbA);
 
-    const rightCurb = new THREE.Mesh(this._curbGeo, this._curbMat);
-    rightCurb.position.set(6.6, -0.11, 0);
-    rightCurb.receiveShadow = true;
+      const curbB = new THREE.Mesh(this._curbGeo, this._curbDarkMat);
+      curbB.position.set(sideX, -0.1, 0.25);
+      curbB.receiveShadow = true;
+      group.add(curbB);
+    }
 
-    const leftBollard = new THREE.Mesh(this._bollardGeo, this._bollardMat);
-    leftBollard.position.set(-7.5, 0.275, 0);
-    leftBollard.castShadow = true;
-    leftBollard.receiveShadow = true;
+    // Playable sidewalk obstacles (potted palms & crates)
+    if (spec.blockedCols) {
+      for (const col of spec.blockedCols) {
+        const obs = createObstacleMesh(Math.abs(row + col));
+        obs.position.set(col * TILE_SIZE, 0, 0);
+        group.add(obs);
+      }
+    }
 
-    const rightBollard = new THREE.Mesh(this._bollardGeo, this._bollardMat);
-    rightBollard.position.set(7.5, 0.275, 0);
-    rightBollard.castShadow = true;
-    rightBollard.receiveShadow = true;
+    // Off-bounds Cairo roadside buildings and streetlamps
+    if (row >= 0 && row % 3 === 0) {
+      const leftBldg = createRoadsideBuildingMesh(row);
+      leftBldg.position.set(-10.2, 0, 0);
+      leftBldg.rotation.y = Math.PI / 2;
+      group.add(leftBldg);
 
-    group.add(
-      playable,
-      leftBorder,
-      rightBorder,
-      leftCurb,
-      rightCurb,
-      leftBollard,
-      rightBollard
-    );
+      const rightBldg = createRoadsideBuildingMesh(row + 1);
+      rightBldg.position.set(10.4, 0, 0);
+      rightBldg.rotation.y = -Math.PI / 2;
+      group.add(rightBldg);
+    } else if (row >= 0 && row % 3 === 1) {
+      for (const side of [-1, 1]) {
+        const pole = new THREE.Mesh(this._lampPoleGeo, this._lampPoleMat);
+        pole.position.set(side * 7.6, 0.925, 0);
+        pole.castShadow = true;
+        group.add(pole);
 
-    group.userData = { playable, leftBollard, rightBollard };
-    return group;
+        const glow = new THREE.Mesh(this._lampGlowGeo, this._lampGlowMat);
+        glow.position.set(side * 7.45, 1.88, 0);
+        group.add(glow);
+      }
+    }
+
+    return { group, spec, vehicles: [] };
   }
 
-  _configureLane(group, row) {
-    const { playable, leftBollard, rightBollard } = group.userData;
+  _buildRoadLane(row, spec) {
+    const group = new THREE.Group();
     const isEven = Math.abs(row) % 2 === 0;
-    playable.material = isEven ? this._pavementMatA : this._pavementMatB;
 
-    const showBollards = Math.abs(row) % 3 === 0;
-    leftBollard.visible = showBollards;
-    rightBollard.visible = showBollards;
+    const asphalt = new THREE.Mesh(
+      this._asphaltGeo,
+      isEven ? this._asphaltMatA : this._asphaltMatB
+    );
+    asphalt.position.set(0, -0.21, 0);
+    asphalt.receiveShadow = true;
+    group.add(asphalt);
 
-    group.position.set(0, 0, -row * TILE_SIZE);
+    // Dashed white divider if the next lane ahead is also a road
+    const nextSpec = this._ensureSpec(row + 1);
+    if (nextSpec.type === 'road') {
+      for (let x = -22; x <= 22; x += 2) {
+        const dash = new THREE.Mesh(this._dashGeo, this._dashMat);
+        dash.position.set(x, -0.105, -0.5);
+        dash.receiveShadow = true;
+        group.add(dash);
+      }
+    }
+
+    // Spawn vehicles along the lane
+    const vehicles = [];
+    const startX = -LANE_VISUAL_HALF_WIDTH - 2 + spec.phaseOffset;
+    for (let i = 0; i < spec.count; i += 1) {
+      const x = startX + i * spec.spacing;
+      const mesh = createVehicleMesh(spec.vehicleType);
+      mesh.position.set(x, -0.11, 0);
+      mesh.rotation.y = spec.direction > 0 ? 0 : Math.PI;
+      group.add(mesh);
+
+      vehicles.push({
+        type: spec.vehicleType,
+        x,
+        currentSpeed: spec.speed,
+        isStopped: false,
+        stopTimer: 0,
+        nextStopCooldown: 1.5 + ((i * 1.7 + row * 0.9) % 3.5),
+        zigzagFreq: 3.2 + (i % 2) * 0.7,
+        phase: i * 1.9 + row * 0.7,
+        zOffset: 0,
+        yawOffset: 0,
+        braking: false,
+        mesh,
+        setBraking: mesh.userData.setBraking ?? null,
+      });
+    }
+
+    return { group, spec, vehicles };
   }
 
   ensureLanesAround(maxRow) {
     const { minRow, maxRow: topRow } = computeLaneWindow(maxRow);
 
-    for (const [row, group] of this.activeLanes.entries()) {
+    for (const [row, entry] of this.activeLanes.entries()) {
       if (row < minRow || row > topRow) {
-        this.scene.remove(group);
+        this.scene.remove(entry.group);
         this.activeLanes.delete(row);
-        this.pool.push(group);
+        if (row < minRow - 4) {
+          this.specs.delete(row);
+        }
       }
     }
 
     for (let r = minRow; r <= topRow; r += 1) {
       if (this.activeLanes.has(r)) continue;
-      const group = this.pool.pop() ?? this._createLaneGroup();
-      this._configureLane(group, r);
-      this.scene.add(group);
-      this.activeLanes.set(r, group);
+      const spec = this._ensureSpec(r);
+      const entry =
+        spec.type === 'road'
+          ? this._buildRoadLane(r, spec)
+          : this._buildPavementLane(r, spec);
+      entry.group.position.set(0, 0, -r * TILE_SIZE);
+      this.scene.add(entry.group);
+      this.activeLanes.set(r, entry);
     }
+  }
+
+  update(dt, elapsed) {
+    for (const entry of this.activeLanes.values()) {
+      if (entry.spec.type === 'road') {
+        updateRoadVehicles(entry.vehicles, entry.spec, dt, elapsed);
+      }
+    }
+  }
+
+  isBlocked(col, row) {
+    const spec = this.specs.get(row);
+    if (!spec || spec.type !== 'pavement' || !spec.blockedCols) return false;
+    return spec.blockedCols.has(col);
+  }
+
+  getLane(row) {
+    return this.activeLanes.get(row) ?? null;
+  }
+
+  reset() {
+    for (const entry of this.activeLanes.values()) {
+      this.scene.remove(entry.group);
+    }
+    this.activeLanes.clear();
+    this.specs.clear();
+    this.genState = createGeneratorState();
+    this.highestGeneratedRow = -1;
   }
 
   get activeCount() {

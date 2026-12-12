@@ -2,33 +2,85 @@ export const TILE_SIZE = 1;
 
 export const PLAYABLE_MIN_COL = -6;
 export const PLAYABLE_MAX_COL = 6;
-export const LANE_VISUAL_HALF_WIDTH = 15;
+export const LANE_VISUAL_HALF_WIDTH = 26;
 
 export const MAX_BACKTRACK_ROWS = 4;
-export const LANES_BEHIND = 8;
-export const LANES_AHEAD = 28;
+export const LANES_BEHIND = 14;
+export const LANES_AHEAD = 34;
 
 export const HOP_DURATION = 0.13;
 export const HOP_HEIGHT = 0.55;
 export const SWIPE_THRESHOLD_PX = 28;
 
 export const CAMERA_OFFSET = { x: 4.5, y: 11, z: 8.5 };
-export const CAMERA_MIN_HALF_W = 6.8;
-export const CAMERA_MIN_HALF_H = 7.5;
+export const CAMERA_MIN_HALF_W = 6.2;
+export const CAMERA_MIN_HALF_H = 5.6;
+
+export const PLAYER_HALF_WIDTH = 0.3;
+export const VEHICLE_HALF_LENGTHS = {
+  microbus: 1.02,
+  tuktuk: 0.55,
+  motorbike: 0.45,
+};
+
+export const IDLE_WARN_SECONDS = 5.5;
+export const IDLE_LIMIT_SECONDS = 7.5;
 
 export const COLORS = {
   sky: 0xf2d7b6,
   sun: 0xfff3dc,
   hemiSky: 0xffe8c2,
   hemiGround: 0xc99c6b,
-  pavementA: 0xe8d2ad,
-  pavementB: 0xdec49a,
-  borderSand: 0xcba87a,
-  curb: 0xb38a5a,
+
+  // Sidewalk & curbs
+  pavementA: 0xe4cda3,
+  pavementB: 0xd9be90,
+  sidewalkEdge: 0xc2a273,
+  curbWhite: 0xf4efe6,
+  curbDark: 0x2a2826,
   bollard: 0xd9b382,
+
+  // Asphalt roads
+  asphaltA: 0x3b3d42,
+  asphaltB: 0x42444a,
+  laneDash: 0xede6d6,
+
+  // Roadside Cairo buildings & streetlamps
+  buildingA: 0xd9a875,
+  buildingB: 0xc98b63,
+  buildingC: 0xe5cca0,
+  windowDark: 0x2c353d,
+  awningRed: 0xb84232,
+  awningTeal: 0x2a7b88,
+  lampPole: 0x47494f,
+  lampGlow: 0xffe49e,
+
+  // Sidewalk props
+  trunk: 0x7a5230,
+  palmLeaf: 0x4f7d3a,
+  crate: 0xa66e38,
+  pot: 0xb5633f,
+
+  // Player
   playerTunic: 0xfaf0dc,
   playerVest: 0xc85a32,
   playerSkin: 0xd8a47f,
   playerFez: 0x9e2a2b,
   playerDetail: 0x2b2118,
+
+  // Vehicles
+  microbusBody: 0xf4f1ea,
+  microbusStripe: 0x1f8a9c,
+  brakeOff: 0x5c1111,
+  brakeOn: 0xff2222,
+  headlight: 0xfff0a8,
+  wheel: 0x1e1f22,
+  tuktukBody: 0x1f1f24,
+  tuktukCanopy: 0xf2b705,
+  bikeFrame: 0xb83227,
+  bikeRider: 0x3b6e8c,
+
+  // Microbus conductor
+  conductorShirt: 0x2b59c3,
+  conductorPants: 0x2b2118,
 };

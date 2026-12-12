@@ -45,4 +45,14 @@ export class CameraController {
     );
     this.camera.lookAt(this.target);
   }
+
+  reset() {
+    this.target.set(0, 0, -1.5);
+    this.camera.position.set(
+      this.target.x + CAMERA_OFFSET.x,
+      CAMERA_OFFSET.y,
+      this.target.z + CAMERA_OFFSET.z
+    );
+    this.camera.lookAt(this.target);
+  }
 }

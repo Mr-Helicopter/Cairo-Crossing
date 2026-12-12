@@ -124,13 +124,16 @@ export class Player {
     );
   }
 
-  tryHop(direction) {
+  tryHop(direction, isBlockedFn) {
     if (this.isHopping || !(direction in DIR_YAW)) return false;
 
     this.facingYaw = DIR_YAW[direction];
 
     const next = getNextGridPos(this.col, this.row, direction);
     if (!canMoveTo(next.col, next.row, this.maxRow)) {
+      return false;
+    }
+    if (isBlockedFn && isBlockedFn(next.col, next.row)) {
       return false;
     }
 
@@ -172,5 +175,25 @@ export class Player {
       this.visual.scale.set(1, 1, 1);
       this.isHopping = false;
     }
+  }
+
+  squish() {
+    this.isHopping = false;
+    this.mesh.position.y = 0;
+    this.visual.scale.set(1.25, 0.22, 1.25);
+  }
+
+  reset() {
+    this.col = 0;
+    this.row = 0;
+    this.maxRow = 0;
+    this.isHopping = false;
+    this.hopElapsed = 0;
+    this.facingYaw = 0;
+    this.mesh.position.set(0, 0, 0);
+    this.startPos.set(0, 0, 0);
+    this.targetPos.set(0, 0, 0);
+    this.visual.rotation.y = 0;
+    this.visual.scale.set(1, 1, 1);
   }
 }
