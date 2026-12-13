@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  COIN_CONFIG,
   COLORS,
   LANES_AHEAD,
   LANES_BEHIND,
@@ -77,6 +78,45 @@ export class LaneManager {
     this._gravelMatB = new THREE.MeshLambertMaterial({ color: COLORS.gravelB });
     this._sleeperMat = new THREE.MeshLambertMaterial({ color: COLORS.railSleeper });
     this._railMat = new THREE.MeshLambertMaterial({ color: COLORS.railSteel });
+
+    this._coinDiscGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.08, 12);
+    this._coinDiscGeo.rotateX(Math.PI / 2);
+    this._coinCenterGeo = new THREE.BoxGeometry(0.14, 0.14, 0.1);
+    this._coinGoldMat = new THREE.MeshLambertMaterial({
+      color: COLORS.coinGold,
+      emissive: 0x443004,
+    });
+    this._coinShineMat = new THREE.MeshLambertMaterial({
+      color: COLORS.coinShine,
+      emissive: 0x554411,
+    });
+  }
+
+  _buildLaneCoins(group, spec) {
+    const coins = [];
+    if (!spec.coinCols || spec.coinCols.length === 0) return coins;
+    for (let i = 0; i < spec.coinCols.length; i += 1) {
+      const col = spec.coinCols[i];
+      const coinMesh = new THREE.Group();
+      const disc = new THREE.Mesh(this._coinDiscGeo, this._coinGoldMat);
+      disc.castShadow = true;
+      const center = new THREE.Mesh(this._coinCenterGeo, this._coinShineMat);
+      coinMesh.add(disc, center);
+
+      const x = col * TILE_SIZE;
+      coinMesh.position.set(x, 0.32, 0);
+      group.add(coinMesh);
+
+      coins.push({
+        col,
+        x,
+        collected: false,
+        pickupElapsed: 0,
+        phase: Math.abs(spec.row) * 0.7 + i * 1.3,
+        mesh: coinMesh,
+      });
+    }
+    return coins;
   }
 
   _ensureSpec(row) {
@@ -159,7 +199,8 @@ export class LaneManager {
       }
     }
 
-    return { group, spec, vehicles: [] };
+    const coins = this._buildLaneCoins(group, spec);
+    return { group, spec, vehicles: [], boats: [], rail: null, coins };
   }
 
   _buildRoadLane(row, spec) {
@@ -222,7 +263,8 @@ export class LaneManager {
       });
     }
 
-    return { group, spec, vehicles, boats: [], rail: null };
+    const coins = this._buildLaneCoins(group, spec);
+    return { group, spec, vehicles, boats: [], rail: null, coins };
   }
 
   _buildRiverLane(row, spec) {
@@ -254,7 +296,7 @@ export class LaneManager {
       });
     }
 
-    return { group, spec, vehicles: [], boats, rail: null };
+    return { group, spec, vehicles: [], boats, rail: null, coins: [] };
   }
 
   _buildRailLane(row, spec) {
@@ -304,7 +346,8 @@ export class LaneManager {
       rightSignal.userData.setWarningLights?.(warningOn, blinkState);
     };
 
-    return { group, spec, vehicles: [], boats: [], rail };
+    const coins = this._buildLaneCoins(group, spec);
+    return { group, spec, vehicles: [], boats: [], rail, coins };
   }
 
   ensureLanesAround(maxRow) {
@@ -415,7 +458,40 @@ export class LaneManager {
       } else if (entry.spec.type === 'rail') {
         updateRailLane(entry.rail, entry.spec, dt, elapsed);
       }
+
+      if (entry.coins && entry.coins.length > 0) {
+        for (const coin of entry.coins) {
+          if (!coin.mesh) continue;
+          if (!coin.collected) {
+            coin.mesh.rotation.y = elapsed * 2.8 + coin.phase;
+            coin.mesh.position.y = 0.32 + Math.sin(elapsed * 3.4 + coin.phase) * 0.06;
+          } else if (coin.mesh.visible) {
+            coin.pickupElapsed += dt;
+            const t = Math.min(1, coin.pickupElapsed / 0.28);
+            coin.mesh.position.y = 0.32 + t * 0.85;
+            coin.mesh.rotation.y += dt * 16;
+            const s = Math.max(0.01, 1 - t);
+            coin.mesh.scale.set(s, s, s);
+            if (t >= 1) {
+              coin.mesh.visible = false;
+            }
+          }
+        }
+      }
     }
+  }
+
+  collectCoinAt(row, playerX, pickupRadius = COIN_CONFIG.pickupRadius) {
+    const entry = this.activeLanes.get(row);
+    if (!entry || !entry.coins || entry.coins.length === 0) return 0;
+    for (const coin of entry.coins) {
+      if (!coin.collected && Math.abs(playerX - coin.x) <= pickupRadius) {
+        coin.collected = true;
+        coin.pickupElapsed = 0;
+        return COIN_CONFIG.value;
+      }
+    }
+    return 0;
   }
 
   getVehiclesAtRow(row) {

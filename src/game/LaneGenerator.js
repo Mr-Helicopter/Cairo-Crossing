@@ -1,4 +1,5 @@
 import {
+  COIN_CONFIG,
   FELUCCA_HALF_LENGTHS,
   LANE_VISUAL_HALF_WIDTH,
   PLAYABLE_MAX_COL,
@@ -124,6 +125,22 @@ function computeRiverBoats(boatSize, difficulty, rng) {
   return { speed, count, spacing };
 }
 
+export function generateLaneCoins(row, type, blockedCols = null, rng = Math.random) {
+  if (row <= 0 || type === 'river') return [];
+  const rate = COIN_CONFIG.spawnRates[type] ?? 0;
+  if (rate <= 0 || rng() >= rate) return [];
+
+  const openCols = [];
+  for (let c = PLAYABLE_MIN_COL; c <= PLAYABLE_MAX_COL; c += 1) {
+    if (!blockedCols || !blockedCols.has(c)) {
+      openCols.push(c);
+    }
+  }
+  if (openCols.length === 0) return [];
+  const col = openCols[Math.floor(rng() * openCols.length)];
+  return [col];
+}
+
 export function generateLaneSpec(row, state, rng = Math.random) {
   if (row <= 2) {
     const allOpen = new Set();
@@ -135,6 +152,7 @@ export function generateLaneSpec(row, state, rng = Math.random) {
       row,
       type: 'pavement',
       blockedCols: new Set(),
+      coinCols: generateLaneCoins(row, 'pavement', null, rng),
     };
   }
 
@@ -195,6 +213,7 @@ export function generateLaneSpec(row, state, rng = Math.random) {
       spacing,
       gap,
       phaseOffset: rng() * spacing,
+      coinCols: generateLaneCoins(row, 'road', null, rng),
     };
   }
 
@@ -223,6 +242,7 @@ export function generateLaneSpec(row, state, rng = Math.random) {
       count,
       spacing,
       phaseOffset: rng() * spacing,
+      coinCols: [],
     };
   }
 
@@ -245,6 +265,7 @@ export function generateLaneSpec(row, state, rng = Math.random) {
       interval,
       initialDelay,
       warningDuration: TRAIN_WARNING_SECONDS,
+      coinCols: generateLaneCoins(row, 'rail', null, rng),
     };
   }
 
@@ -259,5 +280,6 @@ export function generateLaneSpec(row, state, rng = Math.random) {
     row,
     type: 'pavement',
     blockedCols,
+    coinCols: generateLaneCoins(row, 'pavement', blockedCols, rng),
   };
 }

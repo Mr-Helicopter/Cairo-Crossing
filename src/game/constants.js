@@ -39,6 +39,17 @@ export const TRAIN_WARNING_SECONDS = 1.6;
 export const IDLE_WARN_SECONDS = 5.5;
 export const IDLE_LIMIT_SECONDS = 7.5;
 
+export const COIN_CONFIG = {
+  value: 1,
+  maxPerRun: 200,
+  pickupRadius: 0.48,
+  spawnRates: {
+    pavement: 0.12,
+    road: 0.3,
+    rail: 0.45,
+  },
+};
+
 export const COLORS = {
   sky: 0xf2d7b6,
   sun: 0xfff3dc,
@@ -129,4 +140,9 @@ export const COLORS = {
   trainStripe: 0xe6a825,
   trainRoof: 0xcfd6dc,
   trainNose: 0xb83227,
+
+  // Coins
+  coinGold: 0xf5c542,
+  coinRim: 0xd49b1a,
+  coinShine: 0xfff3b0,
 };

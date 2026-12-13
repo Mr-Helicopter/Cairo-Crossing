@@ -7,6 +7,7 @@ import {
   saveCharacterId,
 } from './characters.js';
 import {
+  COIN_CONFIG,
   COLORS,
   IDLE_LIMIT_SECONDS,
   IDLE_WARN_SECONDS,
@@ -24,21 +25,28 @@ import {
 import { Player, getNextGridPos } from './Player.js';
 import { checkTrainCollision } from './RailLane.js';
 import { findSupportingFelucca } from './RiverLane.js';
+import { playCoinSound } from './Sound.js';
 import { checkVehicleCollision } from './TrafficLane.js';
 import { createConductorMesh, createMicrobusMesh } from './VehicleFactory.js';
+import { generateRunId } from './WalletService.js';
 
 export class Game {
   constructor({
     container,
     scoreEl,
+    coinsEl,
     lanesEl,
     idleWarnEl,
     gameOverEl,
     gameOverReasonEl,
     gameOverScoreEl,
+    gameOverCoinsEl,
+    gameOverWalletTotalEl,
     retryBtn,
     changeNameBtn,
     startEl,
+    startWalletBalanceEl,
+    startWalletPendingEl,
     nameForm,
     nameInput,
     nameErrorEl,
@@ -54,17 +62,23 @@ export class Game {
     gameOverLbListEl,
     gameOverLbStatusEl,
     leaderboardService,
+    walletService,
   }) {
     this.container = container;
     this.scoreEl = scoreEl;
+    this.coinsEl = coinsEl;
     this.lanesEl = lanesEl;
     this.idleWarnEl = idleWarnEl;
     this.gameOverEl = gameOverEl;
     this.gameOverReasonEl = gameOverReasonEl;
     this.gameOverScoreEl = gameOverScoreEl;
+    this.gameOverCoinsEl = gameOverCoinsEl;
+    this.gameOverWalletTotalEl = gameOverWalletTotalEl;
     this.retryBtn = retryBtn;
     this.changeNameBtn = changeNameBtn;
     this.startEl = startEl;
+    this.startWalletBalanceEl = startWalletBalanceEl;
+    this.startWalletPendingEl = startWalletPendingEl;
     this.nameForm = nameForm;
     this.nameInput = nameInput;
     this.nameErrorEl = nameErrorEl;
@@ -80,8 +94,11 @@ export class Game {
     this.gameOverLbListEl = gameOverLbListEl;
     this.gameOverLbStatusEl = gameOverLbStatusEl;
     this.leaderboardService = leaderboardService ?? null;
+    this.walletService = walletService ?? null;
     this.playerName = getSavedPlayerName();
     this.characterId = getSavedCharacterId();
+    this.runCoins = 0;
+    this.runId = generateRunId();
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -189,6 +206,7 @@ export class Game {
     }
 
     this._updateLeaderboardTitles();
+    this._renderWalletSummary();
     this._updateHud();
   }
 
@@ -218,6 +236,9 @@ export class Game {
   _updateHud() {
     if (this.scoreEl) {
       this.scoreEl.textContent = String(this.player.maxRow);
+    }
+    if (this.coinsEl) {
+      this.coinsEl.textContent = String(this.runCoins);
     }
     if (this.lanesEl) {
       this.lanesEl.textContent = String(this.laneManager.activeCount);
@@ -266,7 +287,9 @@ export class Game {
     if (this.startEl) {
       this.startEl.classList.remove('hidden');
     }
+    this._renderWalletSummary();
     this.refreshLeaderboards();
+    this.refreshWallet();
   }
 
   startGame(name) {
@@ -369,6 +392,49 @@ export class Game {
     this.refreshLeaderboards();
   }
 
+  _renderWalletSummary(summary = null) {
+    const info =
+      summary ??
+      this.walletService?.getDisplayBalance() ?? {
+        balance: 0,
+        pendingCoins: 0,
+        pendingCount: 0,
+      };
+    if (this.startWalletBalanceEl) {
+      this.startWalletBalanceEl.textContent = String(info.balance);
+    }
+    if (this.startWalletPendingEl) {
+      if (info.pendingCoins > 0) {
+        this.startWalletPendingEl.textContent = `(+${info.pendingCoins} pending sync)`;
+        this.startWalletPendingEl.classList.remove('hidden');
+      } else {
+        this.startWalletPendingEl.textContent = '';
+        this.startWalletPendingEl.classList.add('hidden');
+      }
+    }
+    if (this.gameOverWalletTotalEl) {
+      const pendingNote =
+        info.pendingCoins > 0 ? ` (+${info.pendingCoins} pending)` : '';
+      this.gameOverWalletTotalEl.textContent = `(Total: ${info.balance}${pendingNote})`;
+    }
+  }
+
+  async refreshWallet() {
+    if (!this.walletService) return;
+    const res = await this.walletService.fetchBalance();
+    this._renderWalletSummary(res);
+  }
+
+  async _awardRunCoins(runId, coins) {
+    if (!this.walletService) return;
+    if (coins > 0) {
+      const res = await this.walletService.awardRun(runId, coins);
+      this._renderWalletSummary(res);
+    } else {
+      await this.refreshWallet();
+    }
+  }
+
   async refreshLeaderboards() {
     if (!this.leaderboardService) return;
     const res = await this.leaderboardService.fetchLeaderboard(this.characterId);
@@ -406,10 +472,15 @@ export class Game {
     if (this.gameOverScoreEl) {
       this.gameOverScoreEl.textContent = String(this.player.maxRow);
     }
+    if (this.gameOverCoinsEl) {
+      this.gameOverCoinsEl.textContent = `+${this.runCoins}`;
+    }
+    this._renderWalletSummary();
     if (this.gameOverEl) {
       this.gameOverEl.classList.remove('hidden');
     }
     this._submitAndRefreshLeaderboard(this.player.maxRow);
+    this._awardRunCoins(this.runId, this.runCoins);
   }
 
   _startConductorGrab() {
@@ -536,6 +607,8 @@ export class Game {
     this.state = 'playing';
     this.hasMoved = false;
     this.idleTime = 0;
+    this.runCoins = 0;
+    this.runId = generateRunId();
     this._updateHud();
   }
 
@@ -592,6 +665,18 @@ export class Game {
 
       // Check lane hazards at the player's current Z row
       const currentRow = Math.round(-this.player.mesh.position.z);
+      const gainedCoins = this.laneManager.collectCoinAt(
+        currentRow,
+        this.player.mesh.position.x
+      );
+      if (gainedCoins > 0) {
+        this.runCoins = Math.min(
+          COIN_CONFIG.maxPerRun,
+          this.runCoins + gainedCoins
+        );
+        playCoinSound();
+      }
+
       const lane = this.laneManager.getLane(currentRow);
       if (lane && lane.spec.type === 'road') {
         const hit = checkVehicleCollision(
