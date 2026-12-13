@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { CameraController } from './CameraController.js';
 import {
+  CHARACTER_LIST,
+  getCharacterConfig,
+  getSavedCharacterId,
+  saveCharacterId,
+} from './characters.js';
+import {
   COLORS,
   IDLE_LIMIT_SECONDS,
   IDLE_WARN_SECONDS,
@@ -40,8 +46,11 @@ export class Game {
     savedNameText,
     editNameBtn,
     playBtn,
+    characterPickerEl,
+    startLbTitleEl,
     startLbListEl,
     startLbStatusEl,
+    gameOverLbTitleEl,
     gameOverLbListEl,
     gameOverLbStatusEl,
     leaderboardService,
@@ -63,12 +72,16 @@ export class Game {
     this.savedNameText = savedNameText;
     this.editNameBtn = editNameBtn;
     this.playBtn = playBtn;
+    this.characterPickerEl = characterPickerEl;
+    this.startLbTitleEl = startLbTitleEl;
     this.startLbListEl = startLbListEl;
     this.startLbStatusEl = startLbStatusEl;
+    this.gameOverLbTitleEl = gameOverLbTitleEl;
     this.gameOverLbListEl = gameOverLbListEl;
     this.gameOverLbStatusEl = gameOverLbStatusEl;
     this.leaderboardService = leaderboardService ?? null;
     this.playerName = getSavedPlayerName();
+    this.characterId = getSavedCharacterId();
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -88,7 +101,7 @@ export class Game {
     this._setupLights();
 
     this.laneManager = new LaneManager(this.scene);
-    this.player = new Player();
+    this.player = new Player(this.characterId);
     this.scene.add(this.player.mesh);
 
     this.laneManager.ensureLanesAround(this.player.maxRow);
@@ -167,10 +180,15 @@ export class Game {
       this.nameForm.addEventListener('submit', this._onNameSubmit);
     }
 
+    if (this.characterPickerEl) {
+      this._buildCharacterPicker();
+    }
+
     if (this.startEl) {
       this.showStartScreen(false);
     }
 
+    this._updateLeaderboardTitles();
     this._updateHud();
   }
 
@@ -262,9 +280,98 @@ export class Game {
     this.restart();
   }
 
+  _buildCharacterPicker() {
+    this.characterButtons = [];
+    this.characterPickerEl.replaceChildren();
+
+    CHARACTER_LIST.forEach((char, index) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'char-option';
+      btn.setAttribute('role', 'radio');
+      btn.dataset.characterId = char.id;
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'char-name';
+      nameEl.textContent = char.name;
+
+      const proEl = document.createElement('span');
+      proEl.className = 'char-pro';
+      proEl.textContent = `+ ${char.pro}`;
+
+      const conEl = document.createElement('span');
+      conEl.className = 'char-con';
+      conEl.textContent = `- ${char.con}`;
+
+      btn.append(nameEl, proEl, conEl);
+
+      btn.addEventListener('click', () => {
+        this.selectCharacter(char.id);
+      });
+
+      btn.addEventListener('keydown', (e) => {
+        let nextIndex = null;
+        if (e.code === 'ArrowDown' || e.code === 'ArrowRight') {
+          nextIndex = (index + 1) % CHARACTER_LIST.length;
+        } else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') {
+          nextIndex = (index - 1 + CHARACTER_LIST.length) % CHARACTER_LIST.length;
+        } else if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          this.selectCharacter(char.id);
+          return;
+        }
+        if (nextIndex !== null) {
+          e.preventDefault();
+          const nextChar = CHARACTER_LIST[nextIndex];
+          this.selectCharacter(nextChar.id);
+          this.characterButtons[nextIndex]?.focus();
+        }
+      });
+
+      this.characterPickerEl.appendChild(btn);
+      this.characterButtons.push(btn);
+    });
+
+    this._syncCharacterPickerUI();
+  }
+
+  _syncCharacterPickerUI() {
+    if (!this.characterButtons) return;
+    this.characterButtons.forEach((btn) => {
+      const selected = btn.dataset.characterId === this.characterId;
+      btn.classList.toggle('is-selected', selected);
+      btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+      btn.tabIndex = selected ? 0 : -1;
+    });
+  }
+
+  _updateLeaderboardTitles() {
+    const charName = getCharacterConfig(this.characterId).name;
+    const title = `Top 10 · ${charName}`;
+    if (this.startLbTitleEl) {
+      this.startLbTitleEl.textContent = title;
+    }
+    if (this.gameOverLbTitleEl) {
+      this.gameOverLbTitleEl.textContent = title;
+    }
+  }
+
+  selectCharacter(id) {
+    const saved = saveCharacterId(id);
+    if (this.characterId === saved && this.player.characterId === saved) {
+      this._syncCharacterPickerUI();
+      return;
+    }
+    this.characterId = saved;
+    this.player.setCharacter(saved);
+    this._syncCharacterPickerUI();
+    this._updateLeaderboardTitles();
+    this.refreshLeaderboards();
+  }
+
   async refreshLeaderboards() {
     if (!this.leaderboardService) return;
-    const res = await this.leaderboardService.fetchLeaderboard();
+    const res = await this.leaderboardService.fetchLeaderboard(this.characterId);
     renderLeaderboard(this.startLbListEl, this.startLbStatusEl, res);
     renderLeaderboard(this.gameOverLbListEl, this.gameOverLbStatusEl, res);
   }
@@ -276,9 +383,13 @@ export class Game {
       this.gameOverLbStatusEl.classList.remove('hidden');
     }
     if (this.playerName) {
-      await this.leaderboardService.submitScore(this.playerName, score);
+      await this.leaderboardService.submitScore(
+        this.playerName,
+        score,
+        this.characterId
+      );
     }
-    const res = await this.leaderboardService.fetchLeaderboard();
+    const res = await this.leaderboardService.fetchLeaderboard(this.characterId);
     renderLeaderboard(this.gameOverLbListEl, this.gameOverLbStatusEl, res);
     renderLeaderboard(this.startLbListEl, this.startLbStatusEl, res);
   }
@@ -446,7 +557,7 @@ export class Game {
     this.laneManager.update(dt, this.elapsed, this.player.row);
 
     if (this.state === 'playing') {
-      if (!this.player.isHopping) {
+      if (!this.player.isBusy) {
         const nextDir = this.input.dequeue();
         if (nextDir) {
           const curLane = this.laneManager.getLane(this.player.row);
@@ -485,21 +596,34 @@ export class Game {
       if (lane && lane.spec.type === 'road') {
         const hit = checkVehicleCollision(
           this.player.mesh.position.x,
-          this.laneManager.getVehiclesAtRow(currentRow)
+          this.laneManager.getVehiclesAtRow(currentRow),
+          this.player.hitboxHalfWidth
         );
         if (hit) {
-          this.player.squish();
-          const labels = {
-            microbus: 'Hit by a Cairo microbus!',
-            car: 'Hit by a Cairo car!',
-            police: 'Hit by a speeding police car!',
-            tuktuk: 'Clipped by a zigzagging tuk-tuk!',
-            motorbike: 'Struck by a speeding motorbike!',
-          };
-          this._triggerGameOver(labels[hit.type] ?? 'Hit by traffic!');
+          if (this.player.isVehicleInvulnerable()) {
+            // Invulnerable window after absorbing a hit
+          } else if (this.player.canAbsorbVehicleHit()) {
+            this.player.absorbVehicleHit();
+          } else {
+            this.player.squish();
+            const labels = {
+              microbus: 'Hit by a Cairo microbus!',
+              car: 'Hit by a Cairo car!',
+              police: 'Hit by a speeding police car!',
+              tuktuk: 'Clipped by a zigzagging tuk-tuk!',
+              motorbike: 'Struck by a speeding motorbike!',
+            };
+            this._triggerGameOver(labels[hit.type] ?? 'Hit by traffic!');
+          }
         }
       } else if (lane && lane.spec.type === 'rail') {
-        if (checkTrainCollision(this.player.mesh.position.x, lane.rail)) {
+        if (
+          checkTrainCollision(
+            this.player.mesh.position.x,
+            lane.rail,
+            this.player.hitboxHalfWidth
+          )
+        ) {
           this.player.squish();
           this._triggerGameOver('Struck by a Cairo train!');
         }

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { DEFAULT_CHARACTER_ID, isValidCharacterId } from './characters.js';
 
 export const PLAYER_NAME_STORAGE_KEY = 'cairo_crossing_player_name';
 export const PLAYER_NAME_REGEX =
@@ -49,7 +50,7 @@ export function savePlayerName(name) {
 }
 
 export class LeaderboardService {
-  constructor({ url, publishableKey } = {}) {
+  constructor({ url, publishableKey, client } = {}) {
     const resolvedUrl =
       url ??
       (typeof import.meta !== 'undefined' && import.meta.env
@@ -62,9 +63,9 @@ export class LeaderboardService {
         : '');
 
     this.userId = null;
-    this.client = null;
+    this.client = client ?? null;
 
-    if (resolvedUrl && resolvedKey) {
+    if (!this.client && resolvedUrl && resolvedKey) {
       this.client = createClient(resolvedUrl, resolvedKey, {
         auth: {
           persistSession: true,
@@ -105,10 +106,13 @@ export class LeaderboardService {
     }
   }
 
-  async submitScore(name, score) {
+  async submitScore(name, score, character = DEFAULT_CHARACTER_ID) {
     const check = validatePlayerName(name);
     if (!check.valid) {
       return { ok: false, error: check.error };
+    }
+    if (!isValidCharacterId(character)) {
+      return { ok: false, error: 'Invalid character.' };
     }
     if (!this.client) {
       return { ok: false, offline: true, error: 'Offline mode' };
@@ -128,6 +132,7 @@ export class LeaderboardService {
       const { data, error } = await this.client.rpc('submit_score', {
         p_name: check.trimmed,
         p_score: safeScore,
+        p_character: character,
       });
       if (error) {
         return { ok: false, error: error.message };
@@ -142,10 +147,15 @@ export class LeaderboardService {
     }
   }
 
-  async fetchLeaderboard() {
+  async fetchLeaderboard(character = DEFAULT_CHARACTER_ID) {
+    const safeChar = isValidCharacterId(character)
+      ? character
+      : DEFAULT_CHARACTER_ID;
+
     if (!this.client) {
       return {
         ok: false,
+        character: safeChar,
         top: [],
         currentUserId: null,
         currentPlayer: null,
@@ -156,7 +166,8 @@ export class LeaderboardService {
     try {
       const { data: top, error } = await this.client
         .from('scores')
-        .select('user_id, name, best_score, updated_at')
+        .select('user_id, character, name, best_score, updated_at')
+        .eq('character', safeChar)
         .order('best_score', { ascending: false })
         .order('updated_at', { ascending: true })
         .limit(10);
@@ -164,6 +175,7 @@ export class LeaderboardService {
       if (error) {
         return {
           ok: false,
+          character: safeChar,
           top: [],
           currentUserId: this.userId,
           currentPlayer: null,
@@ -180,14 +192,16 @@ export class LeaderboardService {
       ) {
         const { data: myRow, error: myErr } = await this.client
           .from('scores')
-          .select('user_id, name, best_score, updated_at')
+          .select('user_id, character, name, best_score, updated_at')
           .eq('user_id', this.userId)
+          .eq('character', safeChar)
           .maybeSingle();
 
         if (!myErr && myRow) {
           const { count, error: countErr } = await this.client
             .from('scores')
             .select('user_id', { count: 'exact', head: true })
+            .eq('character', safeChar)
             .or(
               `best_score.gt.${myRow.best_score},and(best_score.eq.${myRow.best_score},updated_at.lt.${myRow.updated_at})`
             );
@@ -203,6 +217,7 @@ export class LeaderboardService {
 
       return {
         ok: true,
+        character: safeChar,
         top: rows,
         currentUserId: this.userId,
         currentPlayer,
@@ -211,6 +226,7 @@ export class LeaderboardService {
     } catch (err) {
       return {
         ok: false,
+        character: safeChar,
         top: [],
         currentUserId: this.userId,
         currentPlayer: null,

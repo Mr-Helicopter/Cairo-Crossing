@@ -40,10 +40,19 @@
             autocomplete="nickname"
           />
           <div id="name-error" class="form-error hidden" role="alert"></div>
+          <div class="character-section">
+            <div class="character-heading" id="character-picker-label">Choose Character</div>
+            <div
+              id="character-picker"
+              class="character-picker"
+              role="radiogroup"
+              aria-labelledby="character-picker-label"
+            ></div>
+          </div>
           <button id="play-btn" class="primary-btn" type="submit">Play</button>
         </form>
         <div class="lb-section">
-          <h3>Top 10 Leaderboard</h3>
+          <h3 id="start-leaderboard-title">Top 10 Leaderboard</h3>
           <p id="start-leaderboard-status" class="lb-status">Loading leaderboard...</p>
           <ol id="start-leaderboard-list" class="lb-list"></ol>
         </div>
@@ -57,11 +66,11 @@
         <p class="score-line">Score: <strong id="game-over-score">0</strong></p>
         <div class="btn-row">
           <button id="retry-btn" class="primary-btn" type="button">Play Again</button>
-          <button id="change-name-btn" class="secondary-btn" type="button">Change Name</button>
+          <button id="change-name-btn" class="secondary-btn" type="button">Change Character</button>
         </div>
         <div class="retry-hint">Press Space, Enter, or R</div>
         <div class="lb-section">
-          <h3>Top 10 Leaderboard</h3>
+          <h3 id="gameover-leaderboard-title">Top 10 Leaderboard</h3>
           <p id="gameover-leaderboard-status" class="lb-status">Loading leaderboard...</p>
           <ol id="gameover-leaderboard-list" class="lb-list"></ol>
         </div>

@@ -164,6 +164,72 @@ body {
   text-align: left;
 }
 
+.character-section {
+  text-align: left;
+  margin: 4px 0 2px;
+}
+
+.character-heading {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5c4532;
+  margin-bottom: 6px;
+}
+
+.character-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.char-option {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 2px solid #d9be90;
+  background: #fffaf2;
+  color: #2b2118;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.char-option:hover {
+  border-color: #c28e5c;
+}
+
+.char-option:focus-visible {
+  outline: 2px solid #c85a32;
+  outline-offset: 2px;
+}
+
+.char-option.is-selected {
+  border-color: #c85a32;
+  background: #ffe8cc;
+  box-shadow: 0 2px 8px rgba(200, 90, 50, 0.16);
+}
+
+.char-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #2b2118;
+}
+
+.char-pro {
+  font-size: 11px;
+  font-weight: 600;
+  color: #236b43;
+}
+
+.char-con {
+  font-size: 11px;
+  color: #8c3824;
+}
+
 .btn-row {
   display: flex;
   gap: 8px;
